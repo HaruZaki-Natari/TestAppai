@@ -2,7 +2,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  Download, ExternalLink, Eye, EyeOff, Gift, KeyRound, Pencil, Plus, RefreshCw, Search, Star, Trash2, Upload, Zap,
+  Check, Download, ExternalLink, Eye, EyeOff, Gift, KeyRound, Pencil, Plus, RefreshCw, Search, Star, Trash2, Upload, X, Zap,
 } from 'lucide-react';
 import type { ApiKeyEntry, ProviderDef } from '../types';
 import { useVault, providerById } from '../store';
@@ -282,12 +282,12 @@ function AddKeyModal({ open, onClose, onCreateProvider, initialProviderId }: { o
 
   const save = async () => {
     if (!sel) return;
-    if (!key.trim() && !sel.local) { toast(t('กรุณาใส่ API Key', 'Please enter the API key'), 'error'); return; }
+    if (!key.trim() && !sel.local && !sel.custom) { toast(t('กรุณาใส่ API Key', 'Please enter the API key'), 'error'); return; }
     if (sel.editableBaseUrl && !(baseUrl || sel.baseUrl)) { toast(t('กรุณาใส่ Base URL', 'Please enter the Base URL'), 'error'); return; }
     await addKey({
       providerId: sel.id,
       label: label.trim() || sel.name,
-      key: key.trim() || (sel.local ? 'ollama' : ''),
+      key: key.trim() || (sel.local ? 'ollama' : sel.custom ? 'no-key' : ''),
       baseUrl: baseUrl.trim() || undefined,
       models: models.trim() ? models.split(',').map((s) => s.trim()).filter(Boolean) : undefined,
       note: note.trim() || undefined,
@@ -437,29 +437,90 @@ function CustomProviderModal({ open, onClose, onCreated }: { open: boolean; onCl
   const addCustomProvider = useVault((s) => s.addCustomProvider);
   const [name, setName] = useState('');
   const [icon, setIcon] = useState('wrench');
+  const [kind, setKind] = useState<'openai' | 'anthropic' | 'gemini'>('openai');
   const [baseUrl, setBaseUrl] = useState('');
-  const [models, setModels] = useState('');
+  const [apiKey, setApiKey] = useState('');
+  const [headersText, setHeadersText] = useState('');
+  const [models, setModels] = useState<string[]>([]);
+  const [modelInput, setModelInput] = useState('');
+  const [contextWindow, setContextWindow] = useState('');
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [fetching, setFetching] = useState(false);
   const ICONS = ['wrench', 'atom', 'bolt', 'globe', 'box', 'rocket', 'smile', 'sparkle'];
+
+  const parseHeaders = (txt: string) =>
+    txt.split('\n').map((line) => {
+      const i = line.indexOf(':');
+      return i > 0 ? { key: line.slice(0, i).trim(), value: line.slice(i + 1).trim() } : null;
+    }).filter((x): x is { key: string; value: string } => !!x && !!x.key);
+
+  const draftDef = (): ProviderDef => ({
+    id: 'draft', name: name.trim() || 'Custom', vendor: 'Custom', kind,
+    color: '#22d3ee', gradient: 'linear-gradient(135deg,#06b6d4,#8b5cf6)', icon,
+    keyHint: t('API Key ของผู้ให้บริการนี้ (เว้นว่างได้ถ้าเซิร์ฟเวอร์ไม่ใช้คีย์)', 'API key (leave blank if the server needs none)'),
+    baseUrl: baseUrl.trim(), editableBaseUrl: true, custom: true,
+    models, headers: parseHeaders(headersText),
+  });
+
+  const addModel = (m: string) => {
+    const v = m.trim();
+    if (v && !models.includes(v)) setModels([...models, v]);
+    setModelInput('');
+  };
+
+  const testConn = async () => {
+    if (!baseUrl.trim()) { toast(t('ใส่ Base URL ก่อน', 'Enter the Base URL first'), 'error'); return; }
+    setTesting(true); setTestResult(null);
+    const r = await testProviderKey(draftDef(), apiKey.trim() || 'x');
+    setTestResult({ ok: r.ok, message: r.message });
+    if (r.ok && r.models?.length && models.length === 0) setModels(r.models.slice(0, 12));
+    setTesting(false);
+  };
+
+  const fetchModelsNow = async () => {
+    if (!baseUrl.trim()) { toast(t('ใส่ Base URL ก่อน', 'Enter the Base URL first'), 'error'); return; }
+    setFetching(true);
+    const r = await testProviderKey(draftDef(), apiKey.trim() || 'x');
+    if (r.ok && r.models?.length) {
+      setModels([...new Set([...models, ...r.models.slice(0, 100)])]);
+      toast(t(`ดึงโมเดลได้ ${r.models.length} ตัว`, `Fetched ${r.models.length} models`));
+    } else {
+      toast(r.message, 'error');
+    }
+    setFetching(false);
+  };
 
   const save = () => {
     if (!name.trim() || !baseUrl.trim()) { toast(t('กรุณากรอกชื่อและ Base URL', 'Name and Base URL required'), 'error'); return; }
+    if (!/^https?:\/\//.test(baseUrl.trim())) { toast(t('Base URL ต้องขึ้นต้นด้วย http:// หรือ https://', 'Base URL must start with http:// or https://'), 'error'); return; }
     addCustomProvider({
-      name: name.trim(), vendor: 'Custom', kind: 'openai',
+      name: name.trim(), vendor: 'Custom', kind,
       color: '#22d3ee', gradient: 'linear-gradient(135deg,#06b6d4,#8b5cf6)', icon,
-      keyHint: t('API Key ของผู้ให้บริการนี้', 'API key for this provider'),
-      baseUrl: baseUrl.trim(), editableBaseUrl: true,
-      models: models.split(',').map((s) => s.trim()).filter(Boolean),
+      keyHint: t('API Key ของผู้ให้บริการนี้ (เว้นว่างได้ถ้าไม่ใช้คีย์)', 'API key (blank if none needed)'),
+      baseUrl: baseUrl.trim().replace(/\/+$/, ''), editableBaseUrl: true,
+      models,
+      headers: parseHeaders(headersText),
+      contextWindow: Number(contextWindow) > 0 ? Number(contextWindow) : undefined,
     });
     toast(t('สร้างผู้ให้บริการแล้ว — เลือกเพิ่มคีย์ได้เลย', 'Provider created — now add a key'));
-    setName(''); setBaseUrl(''); setModels('');
+    setName(''); setBaseUrl(''); setApiKey(''); setHeadersText(''); setModels([]); setModelInput(''); setContextWindow(''); setTestResult(null);
     onClose();
     onCreated();
   };
 
+  const KINDS: { id: 'openai' | 'anthropic' | 'gemini'; label: string; desc: string }[] = [
+    { id: 'openai', label: 'OpenAI chat completions', desc: t('ใช้ได้กับ gateway/เซิร์ฟเวอร์ทั่วไป (ลงท้าย /v1)', 'Gateways & most servers (usually ends in /v1)') },
+    { id: 'anthropic', label: 'Anthropic Messages', desc: t('สำหรับเซิร์ฟเวอร์ที่พูดโปรโตคอล Claude', 'Servers speaking the Claude protocol') },
+    { id: 'gemini', label: 'Gemini', desc: t('สำหรับเซิร์ฟเวอร์ที่พูดโปรโตคอล Gemini', 'Servers speaking the Gemini protocol') },
+  ];
+
   return (
-    <Modal open={open} onClose={onClose} title={t('สร้างผู้ให้บริการ AI เอง', 'Create custom provider')}>
+    <Modal open={open} onClose={onClose} title={t('เพิ่มผู้ให้บริการเอง (Custom provider)', 'Add a custom provider')}>
       <div className="space-y-3">
-        <Field label={t('ชื่อผู้ให้บริการ', 'Provider name')}><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="My LLM Server" /></Field>
+        <Field label={t('ชื่อผู้ให้บริการ', 'Provider name')} hint={t('ระบบจะสร้าง id จากชื่อให้อัตโนมัติ', 'The id is made from the name')}>
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="My LLM Server" />
+        </Field>
         <Field label={t('ไอคอน', 'Icon')}>
           <div className="flex gap-2 flex-wrap">
             {ICONS.map((ic) => (
@@ -469,13 +530,60 @@ function CustomProviderModal({ open, onClose, onCreated }: { open: boolean; onCl
             ))}
           </div>
         </Field>
-        <Field label="Base URL" hint={t('ต้องเป็น API แบบ OpenAI-compatible เช่น https://host/v1', 'Must be OpenAI-compatible, e.g. https://host/v1')}>
+        <Field label={t('ชนิด API', 'API type')}>
+          <div className="space-y-1.5">
+            {KINDS.map((k) => (
+              <button key={k.id} onClick={() => setKind(k.id)} className="w-full glass rounded-xl px-3 py-2 text-left transition hover:border-[var(--acc1)] flex items-center gap-2.5" style={kind === k.id ? { borderColor: 'var(--acc1)' } : undefined}>
+                <span className={`w-3.5 h-3.5 rounded-full shrink-0 ${kind === k.id ? 'btn-grad' : 'bg-white/10'}`} />
+                <span className="min-w-0">
+                  <span className="block text-xs font-semibold font-mono">{k.label}</span>
+                  <span className="block text-[10px]" style={{ color: 'var(--text2)' }}>{k.desc}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </Field>
+        <Field label="Base URL" hint={t('เช่น https://host/v1 — แอปจะต่อ /chat/completions ให้เองตามชนิดที่เลือก', 'e.g. https://host/v1 — the endpoint path is appended per API type')}>
           <Input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://my-llm.example.com/v1" className="font-mono" />
         </Field>
-        <Field label={t('โมเดล (คั่นด้วย ,)', 'Models (comma-separated)')}>
-          <Input value={models} onChange={(e) => setModels(e.target.value)} placeholder="my-model-1, my-model-2" className="font-mono" />
+        <Field label={t('API key (ไม่บังคับ)', 'API key (optional)')} hint={t('เว้นว่างได้ถ้าเซิร์ฟเวอร์ไม่ต้องใช้คีย์', 'Leave blank if the server needs no key')}>
+          <Input value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="sk-... / tr_... / อะไรก็ได้" className="font-mono" type="password" />
         </Field>
-        <Btn onClick={save} className="w-full"><Plus size={15} /> {t('สร้างผู้ให้บริการ', 'Create provider')}</Btn>
+        <Field label={t('Headers พิเศษ (ไม่บังคับ)', 'Extra headers (optional)')} hint={t('บรรทัดละ 1 อัน รูปแบบ Name: value', 'One per line, Name: value')}>
+          <TextArea rows={2} value={headersText} onChange={(e) => setHeadersText(e.target.value)} placeholder={'X-Custom-Header: value'} className="font-mono !text-xs" />
+        </Field>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Btn small variant="soft" onClick={testConn} disabled={testing}>
+            {testing ? <Spinner size={12} /> : <Zap size={12} />} {t('ทดสอบการเชื่อมต่อ', 'Test connection')}
+          </Btn>
+          {testResult && (
+            <span className="text-[11px] flex items-center gap-1 min-w-0 flex-1" style={{ color: testResult.ok ? 'var(--ok)' : 'var(--err)' }}>
+              {testResult.ok ? <Check size={12} className="shrink-0" /> : <X size={12} className="shrink-0" />}
+              <span className="truncate">{testResult.message}</span>
+            </span>
+          )}
+        </div>
+        <Field label={t('โมเดล', 'Models')} hint={t('พิมพ์ id โมเดลแล้วกด + หรือดึงจากเซิร์ฟเวอร์ — ใช้ได้ทุก id แม้ไม่อยู่ในลิสต์', 'Type a model id and press +, or fetch from the server — any id still works in chat')}>
+          <div className="flex gap-1.5 mb-1.5">
+            <Input value={modelInput} onChange={(e) => setModelInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addModel(modelInput); } }} placeholder="model-id" className="font-mono !text-xs flex-1" />
+            <Btn small variant="soft" onClick={() => addModel(modelInput)}><Plus size={13} /></Btn>
+          </div>
+          <div className="flex gap-1.5 flex-wrap mb-1.5">
+            {models.map((m) => (
+              <span key={m} className="glass rounded-lg px-2 py-1 text-[10px] font-mono flex items-center gap-1">
+                {m}
+                <button onClick={() => setModels(models.filter((x) => x !== m))}><X size={10} /></button>
+              </span>
+            ))}
+          </div>
+          <Btn small variant="ghost" onClick={fetchModelsNow} disabled={fetching}>
+            {fetching ? <Spinner size={12} /> : <RefreshCw size={12} />} {t('ดึงโมเดลจากเซิร์ฟเวอร์', 'Fetch models')}
+          </Btn>
+        </Field>
+        <Field label={t('Context window (ไม่บังคับ)', 'Context window (optional)')} hint={t('จำนวน token เช่น 131072 — เว้นว่าง = ตามปกติของ API', 'Tokens, like 131072. Blank: the API default.')}>
+          <Input value={contextWindow} onChange={(e) => setContextWindow(e.target.value)} placeholder="131072" className="font-mono" type="number" />
+        </Field>
+        <Btn onClick={save} className="w-full"><Plus size={15} /> {t('บันทึกผู้ให้บริการ', 'Save provider')}</Btn>
       </div>
     </Modal>
   );

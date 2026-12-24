@@ -90,6 +90,21 @@ jobs:
               -dname "CN=AI Key Vault, OU=Mobile, O=HaruZaki, C=TH"
           fi
 
+      - name: บันทึกลายเซ็น keystore ประจำสาขานี้ลง repo (ตรึงลายเซ็น ติดตั้งทับได้ตลอด)
+        run: |
+          mkdir -p signing
+          REFNAME=$(echo "$GITHUB_REF_NAME" | tr '/' '_')
+          base64 -w0 .keystore/release.keystore > "signing/keystore-${REFNAME}.b64"
+          git config user.name "haru-ci"
+          git config user.email "ci@haru.local"
+          git add signing/
+          if ! git diff --cached --quiet; then
+            git commit -m "ci: บันทึกลายเซ็น keystore ของ $GITHUB_REF_NAME (ตรึงให้อัปเดตทับได้ตลอด)"
+            git push origin "HEAD:$GITHUB_REF_NAME" || echo "push กลับไม่สำเร็จ — ข้าม"
+          else
+            echo "ลายเซ็นตรงกับใน repo แล้ว ไม่ต้องบันทึกใหม่"
+          fi
+
       - name: Build APKs (release + debug)
         run: |
           cd android
@@ -107,24 +122,42 @@ jobs:
           cp android/app/build/outputs/apk/debug/app-debug.apk HaruAI-debug.apk || true
           ls -la HaruAI*.apk
 
+      - name: Sign alt APK (ลายเซ็นสำรอง — ให้ติดตั้งทับ v4.6 ได้ทุกเครื่อง)
+        run: |
+          ALT="signing/keystore-arena_b0e57321-testappai.b64"
+          if [ -f "$ALT" ]; then
+            base64 -d "$ALT" > alt.keystore
+            BT="$ANDROID_HOME/build-tools/34.0.0"
+            "$BT/zipalign" -f -p 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned-alt.apk
+            "$BT/apksigner" sign --ks alt.keystore --ks-key-alias aikeyvault \
+              --ks-pass pass:aikeyvault --key-pass pass:aikeyvault --out HaruAI-alt.apk aligned-alt.apk
+            "$BT/apksigner" verify HaruAI-alt.apk
+            ls -la HaruAI-alt.apk
+          else
+            echo "ยังไม่มีไฟล์ลายเซ็นสำรองใน repo — ข้าม (จะมีใน build ถัดไป)"
+          fi
+
       - name: Publish to GitHub Releases (แท็ก apk-latest)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          FILES="HaruAI.apk HaruAI-debug.apk"
+          if [ -f HaruAI-alt.apk ]; then FILES="$FILES HaruAI-alt.apk"; fi
           gh release delete apk-latest --yes --cleanup-tag || true
-          gh release create apk-latest HaruAI.apk HaruAI-debug.apk \
+          gh release create apk-latest $FILES \
             --prerelease \
             --target "$GITHUB_SHA" \
             --title "AI Key Vault — APK ล่าสุด (Latest APK)" \
-            --notes "## 📲 ดาวน์โหลด APK
+            --notes "## ดาวน์โหลด APK
 
           ดาวน์โหลดไฟล์ **HaruAI.apk** ด้านล่าง แล้วเปิดติดตั้งบนมือถือ Android ได้เลย
-          (หากเครื่องถาม ให้อนุญาต \"ติดตั้งแอปจากแหล่งที่ไม่รู้จัก\" สำหรับแอปที่ใช้เปิดไฟล์)
+          (หากเครื่องถาม ให้อนุญาตติดตั้งแอปจากแหล่งที่ไม่รู้จัก สำหรับแอปที่ใช้เปิดไฟล์)
 
-          - \`HaruAI.apk\` — ตัวจริง (signed release) แนะนำ
-          - \`HaruAI-debug.apk\` — สำรอง (debug build)
+          - HaruAI.apk — ตัวจริง (signed release) แนะนำ
+          - HaruAI-alt.apk — ลายเซ็นสำรอง: ใช้เมื่อตัวจริงติดตั้งทับของเดิมไม่ได้ (คนละลายเซ็น)
+          - HaruAI-debug.apk — สำรอง (debug build)
 
-          build อัตโนมัติจาก commit \`$GITHUB_SHA\`"
+          build อัตโนมัติจาก commit $GITHUB_SHA"
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4

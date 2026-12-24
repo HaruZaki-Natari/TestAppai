@@ -20,6 +20,8 @@ export interface ProviderDef {
   keyless?: boolean; // ใช้ได้โดยไม่ต้องมี API key เช่น Pollinations
   freeTier?: boolean; // มีโควตาใช้ฟรี (ต้องสมัครคีย์ฟรี)
   custom?: boolean; // ผู้ใช้สร้างเอง
+  headers?: { key: string; value: string }[]; // headers พิเศษที่แนบไปทุก request (custom provider)
+  contextWindow?: number; // ขนาด context window ของโมเดล (ไว้แสดงผล)
 }
 
 export interface ApiKeyEntry {
