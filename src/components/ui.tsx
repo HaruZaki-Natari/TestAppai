@@ -3,7 +3,7 @@ import { Children, createContext, forwardRef, isValidElement, useCallback, useCo
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircle, Check, CheckCircle2, ChevronDown, Copy, Info, Loader2, X } from 'lucide-react';
 
-export type PageId = 'dashboard' | 'keys' | 'plugins' | 'mcp' | 'chat' | 'agents' | 'githubstudio' | 'imagestudio' | 'settings';
+export type PageId = 'dashboard' | 'keys' | 'plugins' | 'mcp' | 'chat' | 'team' | 'agents' | 'githubstudio' | 'imagestudio' | 'settings';
 
 // ---------- Toast ----------
 type ToastKind = 'success' | 'error' | 'info';

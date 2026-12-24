@@ -247,3 +247,34 @@ export interface ToastMsg {
   text: string;
   kind: 'success' | 'error' | 'info';
 }
+
+// ===== ทีม AI — หลายโมเดลคุยกันเอง แบ่งงานกัน ร่วมมือกันทำงาน =====
+export interface TeamMember {
+  id: string;
+  name: string; // ชื่อในทีม เช่น "น้องโค้ด"
+  keyId: string; // '' = Pollinations (ฟรี ไม่ใช้คีย์)
+  model: string;
+  role: 'leader' | 'coder' | 'reviewer' | 'researcher' | 'free'; // บทบาทในทีม
+  color: string;
+}
+
+export interface TeamMessage {
+  id: string;
+  authorId: string; // 'user' | id สมาชิก
+  authorName: string;
+  color?: string;
+  role: 'user' | 'member' | 'system';
+  content: string;
+  ts: number;
+  error?: boolean;
+}
+
+export interface TeamRoom {
+  id: string;
+  title: string;
+  members: TeamMember[];
+  messages: TeamMessage[];
+  rounds: number; // ให้ทีมคุยกันเองกี่รอบต่อ 1 คำสั่ง (1-3)
+  createdAt: number;
+  updatedAt: number;
+}

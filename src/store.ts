@@ -4,6 +4,7 @@ import { persist } from 'zustand/middleware';
 import type {
   AgentDef, AgentRun, ApiKeyEntry, ChatMessage, Conversation, CustomPluginDef,
   GeneratedImage, McpServerEntry, MemoryItem, NoteItem, PluginInstance, ProviderDef, Settings, UsageStat,
+  TeamMember, TeamMessage, TeamRoom,
 } from './types';
 import { DEFAULT_AGENT_SETTINGS, DEFAULT_GEN_PARAMS } from './types';
 import { PROVIDERS, KEYLESS_PROVIDER } from './providers';
@@ -38,6 +39,8 @@ interface VaultStore {
   usage: Record<string, UsageStat>; // สถิติการใช้งานต่อคีย์ ('free' = โหมดไม่ใช้คีย์)
   installedAt: number; // เวลาที่ติดตั้ง/เริ่มใช้เวอร์ชันนี้ (ใช้เช็กอัปเดต)
   lastUpdateCheck: number;
+  teamRooms: TeamRoom[]; // ห้องทีม AI — หลายโมเดลคุยกันเอง
+  activeTeamRoomId: string | null;
 
   // keys
   addKey: (e: Omit<ApiKeyEntry, 'id' | 'createdAt'>) => Promise<string>;
@@ -69,6 +72,13 @@ interface VaultStore {
   deleteConversation: (id: string) => void;
   pushConvMessage: (convId: string, msg: ChatMessage) => void;
   updateConvMessage: (convId: string, msgId: string, patch: Partial<ChatMessage>) => void;
+
+  // team rooms (ทีม AI)
+  newTeamRoom: (init?: Partial<TeamRoom>) => string;
+  updateTeamRoom: (id: string, patch: Partial<TeamRoom>) => void;
+  deleteTeamRoom: (id: string) => void;
+  pushTeamMessage: (roomId: string, msg: TeamMessage) => void;
+  updateTeamMessage: (roomId: string, msgId: string, patch: Partial<TeamMessage>) => void;
 
   // agents
   upsertAgent: (a: AgentDef) => void;
@@ -123,6 +133,8 @@ export const useVault = create<VaultStore>()(
       memories: [],
       usage: {},
       installedAt: Date.now(),
+      teamRooms: [],
+      activeTeamRoomId: null,
       lastUpdateCheck: 0,
       unlockBiometric: () => set({ locked: false }),
       addMemory: (text) =>
@@ -293,6 +305,39 @@ export const useVault = create<VaultStore>()(
         })),
 
       // ---------- AGENTS ----------
+      newTeamRoom: (init) => {
+        const id = uid();
+        const now = Date.now();
+        const room: TeamRoom = {
+          id,
+          title: init?.title ?? 'ห้องทีมใหม่',
+          members: init?.members ?? [],
+          messages: init?.messages ?? [],
+          rounds: init?.rounds ?? 1,
+          createdAt: now,
+          updatedAt: now,
+        };
+        set((s) => ({ teamRooms: [room, ...s.teamRooms], activeTeamRoomId: id }));
+        return id;
+      },
+      updateTeamRoom: (id, patch) =>
+        set((s) => ({ teamRooms: s.teamRooms.map((r) => (r.id === id ? { ...r, ...patch, updatedAt: Date.now() } : r)) })),
+      deleteTeamRoom: (id) =>
+        set((s) => {
+          const rest = s.teamRooms.filter((r) => r.id !== id);
+          return { teamRooms: rest, activeTeamRoomId: s.activeTeamRoomId === id ? rest[0]?.id ?? null : s.activeTeamRoomId };
+        }),
+      pushTeamMessage: (roomId, msg) =>
+        set((s) => ({
+          teamRooms: s.teamRooms.map((r) => (r.id === roomId ? { ...r, messages: [...r.messages, msg].slice(-200), updatedAt: Date.now() } : r)),
+        })),
+      updateTeamMessage: (roomId, msgId, patch) =>
+        set((s) => ({
+          teamRooms: s.teamRooms.map((r) =>
+            r.id === roomId ? { ...r, messages: r.messages.map((m) => (m.id === msgId ? { ...m, ...patch } : m)) } : r,
+          ),
+        })),
+
       upsertAgent: (a) =>
         set((s) => {
           const exists = s.agents.some((x) => x.id === a.id);
@@ -394,6 +439,8 @@ export const useVault = create<VaultStore>()(
           pluginInstances: s.pluginInstances,
           mcpServers: s.mcpServers,
           agents: s.agents,
+        teamRooms: s.teamRooms.slice(0, 20).map((r) => ({ ...r, messages: r.messages.slice(-120) })),
+        activeTeamRoomId: s.activeTeamRoomId,
           notes: s.notes,
           settings: s.settings,
         };
@@ -492,6 +539,8 @@ export const useVault = create<VaultStore>()(
         lastUpdateCheck: s.lastUpdateCheck,
         activeConvId: s.activeConvId,
         agents: s.agents,
+        teamRooms: s.teamRooms.slice(0, 20).map((r) => ({ ...r, messages: r.messages.slice(-120) })),
+        activeTeamRoomId: s.activeTeamRoomId,
         runs: s.runs.slice(0, 10).map((r) => ({ ...r, steps: r.steps.slice(-30), status: r.status === 'running' ? 'cancelled' : r.status })),
         images: s.images.slice(0, 24),
         notes: s.notes,

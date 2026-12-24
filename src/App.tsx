@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Bot, Blocks, Check, Download, Github, Image as ImageIcon, KeyRound, LayoutDashboard, Lock,
   Menu, MessageSquarePlus, MessagesSquare, MoreHorizontal, Network, Pencil, Pin, Search as SearchIcon,
-  Settings as SettingsIcon, Sun, Moon, Trash2, X,
+  Settings as SettingsIcon, Sun, Moon, Trash2, UsersRound, X,
 } from 'lucide-react';
 import { useVault, uid } from './store';
 import { useT } from './i18n';
@@ -24,6 +24,7 @@ const KeysPage = lazy(() => import('./pages/KeysPage'));
 const PluginsPage = lazy(() => import('./pages/PluginsPage'));
 const McpPage = lazy(() => import('./pages/McpPage'));
 const ChatPage = lazy(() => import('./pages/ChatPage'));
+const TeamChatPage = lazy(() => import('./pages/TeamChatPage'));
 const AgentsPage = lazy(() => import('./pages/AgentsPage'));
 const GitHubStudioPage = lazy(() => import('./pages/GitHubStudioPage'));
 const ImageStudioPage = lazy(() => import('./pages/ImageStudioPage'));
@@ -47,6 +48,7 @@ function UpdateNotifier() {
 
 const NAV: { id: PageId; icon: typeof LayoutDashboard; th: string; en: string }[] = [
   { id: 'chat', icon: MessagesSquare, th: 'แชท AI', en: 'AI Chat' },
+  { id: 'team', icon: UsersRound, th: 'ทีม AI', en: 'AI Team' },
   { id: 'dashboard', icon: LayoutDashboard, th: 'ภาพรวม', en: 'Overview' },
   { id: 'keys', icon: KeyRound, th: 'API Keys', en: 'API Keys' },
   { id: 'agents', icon: Bot, th: 'เอเจนต์', en: 'Agents' },
@@ -306,6 +308,7 @@ export default function App() {
     plugins: <PluginsPage />,
     mcp: <McpPage />,
     chat: <ChatPage go={go} />,
+    team: <TeamChatPage />,
     agents: <AgentsPage />,
     githubstudio: <GitHubStudioPage go={go} />,
     imagestudio: <ImageStudioPage />,
@@ -395,7 +398,7 @@ export default function App() {
                       <img src="./img/app-icon.png" alt="" className="w-9 h-9 rounded-[30%]" />
                       <div className="min-w-0 flex-1">
                         <div className="font-bold grad-text leading-tight">Haru AI</div>
-                        <div className="text-[10px]" style={{ color: 'var(--text2)' }}>v4.0.0 · {t('ผู้ช่วย AI ส่วนตัว', 'Personal AI')}</div>
+                        <div className="text-[10px]" style={{ color: 'var(--text2)' }}>v4.1.0 · {t('ผู้ช่วย AI ส่วนตัว', 'Personal AI')}</div>
                       </div>
                       <button onClick={() => setDrawerOpen(false)} className="p-2 rounded-xl hover:bg-white/5 transition"><X size={16} /></button>
                     </div>
