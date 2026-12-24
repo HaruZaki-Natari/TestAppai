@@ -118,6 +118,42 @@ export const TOOL_SPECS: ToolSpec[] = [
     labelTh: 'สร้าง GitHub issue', labelEn: 'Create GitHub issue', dangerous: true,
   },
   {
+    name: 'github_read_file',
+    description: 'Read the content of a file in a GitHub repository (requires GitHub connected).',
+    parameters: {
+      type: 'object',
+      properties: {
+        owner: { type: 'string' }, repo: { type: 'string' }, path: { type: 'string', description: 'File path in repo, e.g. src/main.ts' },
+      },
+      required: ['owner', 'repo', 'path'],
+    },
+    labelTh: 'อ่านไฟล์ใน GitHub repo', labelEn: 'Read GitHub file',
+  },
+  {
+    name: 'github_list_files',
+    description: 'List files and folders at a path in a GitHub repository (empty path = repo root). Use this to explore project structure.',
+    parameters: {
+      type: 'object',
+      properties: {
+        owner: { type: 'string' }, repo: { type: 'string' }, path: { type: 'string', description: 'Folder path, empty = root' },
+      },
+      required: ['owner', 'repo'],
+    },
+    labelTh: 'ดูโครงสร้างไฟล์ใน repo', labelEn: 'List repo files',
+  },
+  {
+    name: 'github_delete_file',
+    description: 'Delete a file from a GitHub repository (commit the deletion).',
+    parameters: {
+      type: 'object',
+      properties: {
+        owner: { type: 'string' }, repo: { type: 'string' }, path: { type: 'string' }, message: { type: 'string' },
+      },
+      required: ['owner', 'repo', 'path'],
+    },
+    labelTh: 'ลบไฟล์ใน GitHub', labelEn: 'Delete GitHub file', dangerous: true,
+  },
+  {
     name: 'mcp_list_tools',
     description: 'List tools available on the user configured MCP servers.',
     parameters: { type: 'object', properties: {} },
@@ -176,10 +212,10 @@ export const DEFAULT_AGENTS: AgentDef[] = [
     avatar: './img/agent-github.png',
     color: '#f59e0b',
     systemPrompt:
-      'You are GitHub Builder Agent. You help the user create real things on GitHub: create repositories, write project files (README, code, configs) and open issues. Plan the file structure first, then create the repo and commit files one by one. Always report the created repo URL. Answer in the same language the user uses.',
-    tools: ['github_list_repos', 'github_create_repo', 'github_write_file', 'github_create_issue', 'notes_read'],
+      'You are GitHub Builder Agent, a hands-on senior developer with FULL GitHub access: list repos, explore any repo file tree (github_list_files), read any file (github_read_file), create repos, write/update files, delete files, and open issues. Always inspect the repository structure and read relevant files BEFORE proposing or making changes — never claim you cannot read files. Work step by step, verify each result, and finish with a clear structured summary (Markdown headings, bullet lists, fenced code) of exactly what you did, including repo/file URLs. Answer in the same language the user uses.',
+    tools: ['github_list_repos', 'github_list_files', 'github_read_file', 'github_create_repo', 'github_write_file', 'github_delete_file', 'github_create_issue', 'notes_read'],
     permission: 'ask',
-    allowedTools: ['github_list_repos', 'github_create_repo', 'github_write_file', 'github_create_issue', 'notes_read'],
+    allowedTools: ['github_list_repos', 'github_list_files', 'github_read_file', 'github_create_repo', 'github_write_file', 'github_delete_file', 'github_create_issue', 'notes_read'],
     builtIn: true,
   },
   {

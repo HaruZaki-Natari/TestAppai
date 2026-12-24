@@ -104,7 +104,7 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
   keyId: '',
   model: 'gemini-helium',
   thinking: 'default',
-  maxSteps: 8,
+  maxSteps: 12,
 };
 
 export interface Settings {
