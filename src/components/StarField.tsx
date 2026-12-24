@@ -4,7 +4,7 @@ import { memo, useMemo } from 'react';
 function StarFieldInner() {
   const stars = useMemo(
     () =>
-      Array.from({ length: 42 }, (_, i) => ({
+      Array.from({ length: 30 }, (_, i) => ({
         id: i,
         left: (i * 137.5) % 100, // กระจายแบบ golden ratio ดูเป็นธรรมชาติ
         top: (i * 89.7) % 100,
@@ -24,7 +24,6 @@ function StarFieldInner() {
         />
       ))}
       <span className="shoot" style={{ left: '70%', top: '12%', animationDelay: '2s' }} />
-      <span className="shoot" style={{ left: '30%', top: '30%', animationDelay: '6.5s' }} />
     </div>
   );
 }

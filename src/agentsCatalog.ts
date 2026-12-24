@@ -79,13 +79,16 @@ export const TOOL_SPECS: ToolSpec[] = [
   },
   {
     name: 'github_create_repo',
-    description: 'Create a new GitHub repository for the user (requires GitHub connected).',
+    description: 'Create a new GitHub repository for the user (requires GitHub connected). Supports README init, .gitignore and license templates like github.com.',
     parameters: {
       type: 'object',
       properties: {
         name: { type: 'string' },
         description: { type: 'string' },
         private: { type: 'boolean' },
+        auto_init: { type: 'boolean', description: 'Initialize with README (default true)' },
+        gitignore_template: { type: 'string', description: 'e.g. Node, Python, Java' },
+        license_template: { type: 'string', description: 'e.g. mit, apache-2.0, gpl-3.0' },
       },
       required: ['name'],
     },
@@ -99,6 +102,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       properties: {
         owner: { type: 'string' }, repo: { type: 'string' }, path: { type: 'string' },
         content: { type: 'string' }, message: { type: 'string', description: 'Commit message' },
+        branch: { type: 'string', description: 'Target branch (defaults to the chat-selected branch or repo default)' },
       },
       required: ['owner', 'repo', 'path', 'content'],
     },

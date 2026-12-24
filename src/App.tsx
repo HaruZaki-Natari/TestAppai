@@ -400,7 +400,7 @@ export default function App() {
                       <img src="./img/app-icon.png" alt="" className="w-9 h-9 rounded-[30%]" />
                       <div className="min-w-0 flex-1">
                         <div className="font-bold grad-text leading-tight">Haru AI</div>
-                        <div className="text-[10px]" style={{ color: 'var(--text2)' }}>v4.7.0 · {t('ผู้ช่วย AI ส่วนตัว', 'Personal AI')}</div>
+                        <div className="text-[10px]" style={{ color: 'var(--text2)' }}>v4.8.0 · {t('ผู้ช่วย AI ส่วนตัว', 'Personal AI')}</div>
                       </div>
                       <button onClick={() => setDrawerOpen(false)} className="p-2 rounded-xl hover:bg-white/5 transition"><X size={16} /></button>
                     </div>

@@ -468,8 +468,10 @@ async function ghSend(method: string, path: string, token: string, body: unknown
 export const ghUser = (token: string) => ghGet('/user', token);
 export const ghRepos = (token?: string, username?: string) =>
   token ? ghGet('/user/repos?per_page=30&sort=updated', token) : ghGet(`/users/${username}/repos?per_page=30&sort=updated`);
-export const ghCreateRepo = (token: string, d: { name: string; description?: string; private?: boolean; auto_init?: boolean }) =>
+export const ghCreateRepo = (token: string, d: { name: string; description?: string; private?: boolean; auto_init?: boolean; gitignore_template?: string; license_template?: string }) =>
   ghSend('POST', '/user/repos', token, { auto_init: true, ...d });
+export const ghBranches = (token: string, owner: string, repo: string) =>
+  ghGet(`/repos/${owner}/${repo}/branches?per_page=50`, token);
 export const ghCreateIssue = (token: string, owner: string, repo: string, title: string, body?: string) =>
   ghSend('POST', `/repos/${owner}/${repo}/issues`, token, { title, body });
 export const ghCreateGist = (token: string, desc: string, filename: string, content: string, isPublic = true) =>
@@ -493,17 +495,19 @@ function utf8ToB64(s: string): string {
   return btoa(bin);
 }
 
-export async function ghWriteFile(token: string, owner: string, repo: string, path: string, content: string, message?: string): Promise<any> {
+export async function ghWriteFile(token: string, owner: string, repo: string, path: string, content: string, message?: string, branch?: string): Promise<any> {
   let sha: string | undefined;
   try {
     const existing = await ghRepoContents(token, owner, repo, path);
     sha = existing?.sha;
   } catch { /* ไฟล์ใหม่ */ }
-  return ghSend('PUT', `/repos/${owner}/${repo}/contents/${path}`, token, {
+  const body: Record<string, unknown> = {
     message: message ?? `Add/update ${path} via Haru AI`,
     content: utf8ToB64(content),
     ...(sha ? { sha } : {}),
-  });
+  };
+  if (branch) body.branch = branch;
+  return ghSend('PUT', `/repos/${owner}/${repo}/contents/${path}`, token, body);
 }
 
 export async function ghReadFile(token: string, owner: string, repo: string, path: string): Promise<{ content: string; sha: string; htmlUrl: string }> {
@@ -597,7 +601,7 @@ export async function mcpInitialize(s: Pick<McpServerEntry, 'url' | 'headers'>):
         jsonrpc: '2.0',
         id: 1,
         method: 'initialize',
-        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'Haru AI', version: '4.7.0' } },
+        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'Haru AI', version: '4.8.0' } },
       }),
     }, 20000);
     if (!res.ok) return { ok: false, message: `HTTP ${res.status} — เซิร์ฟเวอร์ตอบกลับผิดพลาด` };
