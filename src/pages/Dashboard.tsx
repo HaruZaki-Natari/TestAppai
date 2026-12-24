@@ -61,7 +61,7 @@ export default function Dashboard({ go }: { go: (p: PageId) => void }) {
           <img src="./img/mascot.png" alt="" className="w-24 h-24 rounded-3xl floaty shrink-0 shadow-2xl" />
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-xs font-medium mb-1.5" style={{ color: 'var(--text2)' }}>
-              <Sparkles size={14} /> AI KEY VAULT · v2.0
+              <Sparkles size={14} /> HARU AI · v6.0
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold leading-snug flex items-center gap-3">
               <img src="./img/haru-hello.png" alt="Haru" className="w-16 h-16 rounded-2xl floaty shrink-0" />
@@ -76,6 +76,7 @@ export default function Dashboard({ go }: { go: (p: PageId) => void }) {
             <div className="flex flex-wrap gap-2 mt-4">
               <Btn onClick={() => go('chat')}><MessagesSquare size={16} /> {t('แชทเลย (ฟรีไม่ใช้คีย์)', 'Chat now (free, no key)')}</Btn>
               <Btn variant="soft" onClick={() => go('agents')}><Bot size={16} /> {t('สั่งงานเอเจนต์', 'Run an agent')}</Btn>
+              <Btn variant="soft" onClick={() => go('imagestudio')}><ImageIcon size={16} /> {t('เจนภาพฟรี', 'Free images')}</Btn>
               <Btn variant="soft" onClick={() => go('keys')}><KeyRound size={16} /> {t('เพิ่ม API Key', 'Add API key')}</Btn>
             </div>
           </div>

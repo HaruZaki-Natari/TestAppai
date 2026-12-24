@@ -1826,6 +1826,37 @@ function fmtTime(ts: number) {
 }
 
 // กล่อง "ความคิดของโมเดล" พับเก็บได้แบบ AI Studio
+// ===== แถบกิจกรรมสด: บอกว่าฮารุกำลังคิด/ทำอะไร + ตัวจับเวลาเดินจริง + กดดูทั้งหมดได้ (ไม่โล่งอีกต่อไป) =====
+function ActivityBar({ trace, thought, onToggle, traceOpen }: { trace?: AgentTraceLine[]; thought?: string; onToggle?: () => void; traceOpen?: boolean }) {
+  const t = useT();
+  const [secs, setSecs] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setSecs((x) => x + 1), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  const last = trace && trace.length ? trace[trace.length - 1] : null;
+  const statusText = last ? last.text : t('ฮารุกำลังคิด...', 'Haru is thinking...');
+  return (
+    <div className="mb-1.5">
+      <div className="live-bar rounded-xl px-3 py-2 flex items-center gap-2">
+        <span className="live-dot" />
+        <span className="text-xs font-medium min-w-0 flex-1 truncate" style={{ color: 'var(--text)' }}>{statusText}</span>
+        <span className="text-[10px] font-mono shrink-0 tabular-nums" style={{ color: 'var(--text2)' }}>{secs}s</span>
+        {trace && trace.length > 0 && onToggle && (
+          <button onClick={onToggle} className="text-[10px] shrink-0 px-2 py-1 rounded-lg press font-medium" style={{ background: 'color-mix(in srgb, var(--acc1) 16%, transparent)', color: 'var(--acc1)' }}>
+            {traceOpen ? t('ซ่อน', 'Hide') : t(`ดูทั้งหมด ${trace.length}`, `Details ${trace.length}`)}
+          </button>
+        )}
+      </div>
+      {!last && thought && (
+        <div className="mt-1.5 text-[11px] leading-relaxed px-1 whitespace-pre-wrap break-words max-h-20 overflow-hidden" style={{ color: 'var(--text2)' }}>
+          {thought.slice(-220)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ThoughtSection({ thought, live }: { thought: string; live: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -1852,6 +1883,7 @@ const MessageBubble = memo(function MessageBubble({ m, busy, isLast, retryText, 
   onRetry: (text: string) => void; onVote: (id: string, side: 'a' | 'b') => void; onRemember: (text: string) => void;
   onEdit?: (id: string) => void; onRegenerate?: () => void; hi?: boolean;
 }) {
+  const [traceOpen, setTraceOpen] = useState(false); // กดดู/ซ่อนสิ่งที่ฮารุทำมาแต่ละขั้น
   const t = useT();
   const toast = useToast();
   const lang = useVault((s) => s.settings.lang);
@@ -1955,12 +1987,21 @@ const MessageBubble = memo(function MessageBubble({ m, busy, isLast, retryText, 
   }
 
   return (
-    <motion.div id={`msg-${m.id}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex gap-2.5 rounded-2xl transition" style={hi ? { boxShadow: '0 0 0 2px var(--acc1)' } : undefined}>
+    <motion.div id={`msg-${m.id}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex gap-2.5 rounded-2xl transition msg-cv" style={hi ? { boxShadow: '0 0 0 2px var(--acc1)' } : undefined}>
       <div className="w-8 h-8 rounded-xl glass flex items-center justify-center shrink-0 overflow-hidden">
         {m.agentTrace ? <Bot size={15} style={{ color: 'var(--acc2)' }} /> : <img src="./img/app-icon.png" alt="" className="w-8 h-8 rounded-xl object-cover" />}
       </div>
       <div className={`max-w-[88%] min-w-0 rounded-2xl px-4 py-3 text-[15px] leading-relaxed ${m.error ? 'border border-red-400/50 text-red-300' : ''}`} style={{ background: 'var(--card-solid)', border: m.error ? undefined : '1px solid var(--border)' }}>
-        {m.agentTrace && m.agentTrace.length > 0 && <TraceLines trace={m.agentTrace} />}
+        {busy && !m.content && (isLast || (m.agentTrace && m.agentTrace.length > 0)) && (
+          <ActivityBar trace={m.agentTrace} thought={m.thought} onToggle={() => setTraceOpen(!traceOpen)} traceOpen={traceOpen} />
+        )}
+        {m.agentTrace && m.agentTrace.length > 0 && (traceOpen
+          ? <TraceLines trace={m.agentTrace} />
+          : !(busy && !m.content) && (
+            <button onClick={() => setTraceOpen(true)} className="mb-2 text-[10px] px-2.5 py-1 rounded-lg press flex items-center gap-1.5" style={{ background: 'var(--card)', border: '1px solid var(--border)', color: 'var(--text2)' }}>
+              <Eye size={11} /> {t(`ดูสิ่งที่ฮารุทำมา (${m.agentTrace.length} ขั้น)`, `What Haru did (${m.agentTrace.length} steps)`)}
+            </button>
+          ))}
         {m.imageUrl && (
           <a href={m.imageUrl} target="_blank" rel="noreferrer" className="block mb-2">
             <img src={m.imageUrl} alt="" className="rounded-xl max-w-full w-80" loading="lazy" />
