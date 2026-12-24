@@ -7,10 +7,10 @@ import { motion } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
-  AlertCircle, BookOpen, Bot, Brain, Camera, Check, ChevronDown, ChevronLeft, CircleStop, Columns2, Copy,
+  AlertCircle, BookmarkPlus, BookOpen, Bot, Brain, Camera, Check, ChevronDown, ChevronLeft, ChevronUp, CircleStop, Columns2, Copy,
   Crown, Download, ExternalLink, Eye, FileJson, FileText, FolderOpen, GitBranch, Globe, Hash, Image as ImageIcon,
-  Info, Layers, MessageSquarePlus, MessageSquareText, Mic, Paperclip, Pencil, Plug, RefreshCw, Search, Settings2,
-  Share2, SlidersHorizontal, Sparkles, Type, Volume2, VolumeX, Wrench, X, Zap,
+  Info, Layers, MessageSquarePlus, MessageSquareText, Mic, Moon, Paperclip, Pencil, Plug, RefreshCw, Search, Settings2,
+  Share2, SlidersHorizontal, Sparkles, Sun, Sunset, Trash2, Type, Volume2, VolumeX, Wrench, X, Zap,
 } from 'lucide-react';
 import { Highlight, themes } from 'prism-react-renderer';
 import type { AgentTraceLine, ChatMessage, CompareSide, GenParams, ProviderDef } from '../types';
@@ -94,6 +94,13 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
   const [ghBusy, setGhBusy] = useState(false);
   const [pendingRepo, setPendingRepo] = useState<{ owner: string; repo: string; branch: string } | null>(null);
   const [createRepoOpen, setCreateRepoOpen] = useState(false);
+  const [limitOffer, setLimitOffer] = useState<{ text: string; fallbackLabel: string } | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQ, setSearchQ] = useState('');
+  const [matchIdx, setMatchIdx] = useState(0);
+  const [hiId, setHiId] = useState<string | null>(null);
+  const [promptSheetOpen, setPromptSheetOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const camRef = useRef<HTMLInputElement>(null);
   const docRef = useRef<HTMLInputElement>(null);
@@ -275,7 +282,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
   };
 
   // ---------- ส่งข้อความ ----------
-  const send = async (overrideText?: string) => {
+  const send = async (overrideText?: string, opts?: { forceFallback?: boolean }) => {
     const text = (overrideText ?? input).trim();
     if (!text || busy || !conv) return;
     hapticTap();
@@ -373,6 +380,26 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     ];
 
     // ----- สตรีม + คำนวณความเร็ว token/วิ -----
+    // ----- โมเดลสำรองเมื่อติด limit (ต้องเลือก/อนุญาตก่อนเสมอ — ไม่สลับเงียบ ๆ) -----
+    let useProvider = provider;
+    let useKey = selectedKey ? getKeyValue(selectedKey.id) : '';
+    let useBase = selectedKey?.baseUrl;
+    let fbModel = useModel;
+    let fallbackNote = '';
+    if (opts?.forceFallback) {
+      if (provider.kind === 'gemini' && useModel !== 'gemini-2.5-flash') {
+        fbModel = 'gemini-2.5-flash';
+        fallbackNote = t(`ตอบโดยโมเดลสำรอง gemini-2.5-flash แทน ${useModel} (เพราะโมเดลที่เลือกติด limit)`, `Answered by fallback model gemini-2.5-flash instead of ${useModel} (selected model hit its limit)`);
+      } else {
+        useProvider = KEYLESS_PROVIDER;
+        useKey = '';
+        useBase = undefined;
+        fbModel = 'openai-fast';
+        fallbackNote = t(`ตอบโดยโมเดลสำรอง openai-fast (ฟรี ไม่ใช้คีย์) แทน ${useModel} (เพราะโมเดลที่เลือกติด limit)`, `Answered by fallback openai-fast (free, keyless) instead of ${useModel} (selected model hit its limit)`);
+      }
+      updateConvMessage(conv.id, aiId, { fallbackNote, model: fbModel, providerName: useProvider.name });
+    }
+
     let acc = '';
     let flushed = '';
     let accThought = '';
@@ -387,7 +414,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     }, 90);
     try {
       await chatStream(
-        { provider, key: selectedKey ? getKeyValue(selectedKey.id) : '', baseUrl: selectedKey?.baseUrl, model: useModel, messages, gen },
+        { provider: useProvider, key: useKey, baseUrl: useBase, model: fbModel, messages, gen },
         (d) => { acc += d; },
         (g: Grounding[]) => updateConvMessage(conv.id, aiId, { groundings: g }),
         (usedModel: string) => updateConvMessage(conv.id, aiId, { model: usedModel }),
@@ -409,6 +436,26 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     } catch (e) {
       window.clearInterval(timer);
       const msg = (e as Error).message;
+      // ----- ติด Rate Limit/โควตา: ถามก่อนเสมอ (หรือสลับอัตโนมัติถ้าผู้ใช้เปิดไว้) — ห้ามสลับเงียบ ๆ -----
+      const isLimit = /429|rate limit|quota|โควตา/i.test(msg);
+      const canFallback = !opts?.forceFallback;
+      if (isLimit && canFallback) {
+        const st = useVault.getState();
+        const fbLabel = provider.kind === 'gemini' && useModel !== 'gemini-2.5-flash'
+          ? 'Gemini 2.5 Flash (โควตาฟรีสูง)'
+          : 'openai-fast (ฟรี ไม่ใช้คีย์)';
+        // ลบข้อความ error ทิ้งก่อน แล้วจัดการต่อ
+        updateConversation(conv.id, { messages: (useVault.getState().conversations.find((c) => c.id === conv.id)?.messages ?? []).filter((m) => m.id !== aiId) });
+        if (st.settings.autoFallbackOnLimit) {
+          toast(t(`ติด limit — กำลังสลับไปโมเดลสำรอง ${fbLabel} ให้อัตโนมัติ (เปิดไว้ในตั้งค่า)`, `Rate limited — auto-switching to fallback ${fbLabel} (enabled in Settings)`), 'info');
+          setBusy(false);
+          window.setTimeout(() => { void send(text, { forceFallback: true }); }, 80);
+          return;
+        }
+        setBusy(false);
+        setLimitOffer({ text, fallbackLabel: fbLabel });
+        return;
+      }
       updateConvMessage(conv.id, aiId, { content: msg, error: true });
       setLastFailedText(text);
       if (/CORS|เชื่อมต่อไม่ได้/i.test(msg)) {
@@ -686,6 +733,30 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
 
   if (!conv) return null;
 
+  // ----- ทักทายตามช่วงเวลา -----
+  const hour = new Date().getHours();
+  const greeting = hour < 12
+    ? t('อรุณสวัสดิ์! ตอนเช้าอยากให้ฮารุทำอะไรดี?', 'Good morning! What should Haru do today?')
+    : hour < 18
+      ? t('สวัสดีตอนบ่าย อยากให้ฮารุช่วยอะไรดี?', 'Good afternoon! How can Haru help?')
+      : t('สวัสดีตอนเย็น อยากให้ฮารุทำอะไรดี?', 'Good evening! What would you like Haru to do?');
+  const GreetIcon = hour < 12 ? Sun : hour < 18 ? Sunset : Moon;
+
+  // ----- ส่งออกแชทได้ 3 แบบ: .md / .html (พิมพ์เป็น PDF จากเบราว์เซอร์ได้) / รูปภาพยาว -----
+  const chatAsText = () => conv.messages.map((m) => `${m.role === 'user' ? t('คุณ', 'You') : 'AI'}${m.model ? ` (${m.model})` : ''}:\n${m.content}`).join('\n\n');
+  const exportHtml = () => {
+    const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const body = conv.messages.map((m) =>
+      `<div class="msg ${m.role}"><div class="who">${m.role === 'user' ? t('คุณ', 'You') : `AI${m.model ? ' · ' + esc(m.model) : ''}`}</div><div class="body">${esc(m.content).replace(/\n/g, '<br>')}</div></div>`,
+    ).join('\n');
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(conv.title)}</title><style>body{font-family:sans-serif;max-width:720px;margin:32px auto;padding:0 16px;background:#0f1115;color:#e8eaf0}h1{font-size:20px}.msg{margin:14px 0;padding:12px 16px;border-radius:14px;background:#181b22;border:1px solid #2a2f3a}.msg.user{background:#1d2233}.who{font-size:11px;opacity:.6;margin-bottom:6px}.body{white-space:pre-wrap;line-height:1.6;font-size:14px}</style></head><body><h1>${esc(conv.title)}</h1>${body}</body></html>`;
+    downloadFile(`${(conv.title || 'chat').replace(/[^\w\u0E00-\u0E7F -]/g, '').slice(0, 40) || 'chat'}.html`, html, 'text/html');
+  };
+  const shareLong = async () => {
+    const r = await shareAsImage(`# ${conv.title}\n\n${chatAsText()}`.slice(0, 6000), 'Haru AI · ' + conv.title);
+    toast(r === 'shared' ? t('แชร์แล้ว', 'Shared') : t('บันทึกเป็นรูปภาพแล้ว', 'Saved as image'));
+  };
+
   const TASKS: { id: TaskKind; icon: React.ReactNode; label: string }[] = [
     { id: 'auto', icon: <Zap size={13} />, label: 'Auto' },
     { id: 'text', icon: <Type size={13} />, label: t('ข้อความ', 'Text') },
@@ -804,6 +875,38 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     <div className="flex flex-col h-full gap-2 max-w-3xl mx-auto w-full">
       {/* ===== จอแชทเต็มจอ ===== */}
       <div className="relative flex-1 min-h-0">
+        {/* แถบค้นหาในเนื้อแชท */}
+        {searchOpen && (() => {
+          const q = searchQ.trim().toLowerCase();
+          const matches = q ? conv.messages.filter((m) => m.content.toLowerCase().includes(q)) : [];
+          const jump = (dir: 1 | -1) => {
+            if (!matches.length) return;
+            const next = (matchIdx + dir + matches.length) % matches.length;
+            setMatchIdx(next);
+            const el = document.getElementById(`msg-${matches[next].id}`);
+            el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setHiId(matches[next].id);
+            window.setTimeout(() => setHiId(null), 1600);
+          };
+          return (
+            <div className="absolute left-2 right-2 top-11 z-10 flex items-center gap-1.5 rounded-2xl px-2.5 py-1.5" style={{ background: 'color-mix(in srgb, var(--bg) 92%, transparent)', border: '1px solid var(--border)' }}>
+              <Search size={12} style={{ color: 'var(--text2)' }} className="shrink-0" />
+              <input
+                autoFocus
+                value={searchQ}
+                onChange={(e) => { setSearchQ(e.target.value); setMatchIdx(0); }}
+                onKeyDown={(e) => { if (e.key === 'Enter') jump(1); }}
+                placeholder={t('ค้นหาในบทสนทนา...', 'Search this conversation...')}
+                className="flex-1 min-w-0 bg-transparent text-xs outline-none"
+                style={{ color: 'var(--text)' }}
+              />
+              <span className="text-[10px] font-mono shrink-0" style={{ color: 'var(--text2)' }}>{q ? `${matches.length ? matchIdx + 1 : 0}/${matches.length}` : ''}</span>
+              <button onClick={() => jump(-1)} className="p-1 rounded hover:bg-white/10 shrink-0"><ChevronUp size={13} /></button>
+              <button onClick={() => jump(1)} className="p-1 rounded hover:bg-white/10 shrink-0"><ChevronDown size={13} /></button>
+              <button onClick={() => { setSearchOpen(false); setHiId(null); }} className="p-1 rounded hover:bg-white/10 shrink-0"><X size={13} /></button>
+            </div>
+          );
+        })()}
         {/* ตัวนับ token ของแชทนี้แบบ AI Studio */}
         {tokenTotal > 0 && (
           <div
@@ -817,7 +920,8 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
         {/* ปุ่มลัดลอยมุมขวาบน (บางเฉียบ ไม่เกะกะ) */}
         <div className="absolute right-2 top-2 z-10 flex items-center gap-0.5 rounded-2xl px-1 py-0.5" style={{ background: 'color-mix(in srgb, var(--bg) 82%, transparent)', border: '1px solid var(--border)' }}>
           <button onClick={() => newConversation({ keyId: conv.keyId, model: conv.model, systemPrompt: conv.systemPrompt, params: conv.params, agentMode: conv.agentMode })} className="p-2 rounded-xl hover:bg-white/5 transition" title={t('แชทใหม่', 'New chat')}><MessageSquarePlus size={15} /></button>
-          <button onClick={exportMd} className="p-2 rounded-xl hover:bg-white/5 transition" title={t('ส่งออกแชท', 'Export chat')}><Download size={14} /></button>
+          <button onClick={() => { setSearchOpen(!searchOpen); setSearchQ(''); setHiId(null); }} className={`p-2 rounded-xl hover:bg-white/5 transition ${searchOpen ? 'text-[var(--acc2)]' : ''}`} title={t('ค้นหาในแชทนี้', 'Search in this chat')}><Search size={14} /></button>
+          <button onClick={() => setExportOpen(true)} className="p-2 rounded-xl hover:bg-white/5 transition" title={t('ส่งออก/แชร์แชท', 'Export / share chat')}><Download size={14} /></button>
           <button onClick={regenerate} className="p-2 rounded-xl hover:bg-white/5 transition" title={t('ตอบใหม่', 'Regenerate')} disabled={busy}><RefreshCw size={14} /></button>
           <button onClick={() => setShowRunSettings(true)} className="p-2 rounded-xl hover:bg-white/5 transition" title="Run settings"><Settings2 size={14} /></button>
         </div>
@@ -826,8 +930,9 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
           {conv.messages.length === 0 && (
             <div className="py-8 text-center">
               <img src="./img/haru-hello.png" alt="Haru" className="haru-sprite haru-bob w-36 h-36 object-contain mx-auto mb-3" />
-              <div className="text-2xl font-bold leading-snug">
-                {t('วันนี้อยากให้ฮารุทำอะไรดี?', 'What would you like Haru to do?')}
+              <div className="text-2xl font-bold leading-snug flex items-center justify-center gap-2">
+                <GreetIcon size={22} style={{ color: 'var(--acc2)' }} className="shrink-0" />
+                <span>{greeting}</span>
               </div>
               <div className="text-xs mt-2 max-w-md mx-auto" style={{ color: 'var(--text2)' }}>
                 {conv.agentMode
@@ -854,6 +959,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
               onRemember={rememberMsg}
               onEdit={startEdit}
               onRegenerate={regenerateCb}
+              hi={hiId === m.id}
             />
           ))}
           <div ref={bottomRef} />
@@ -1130,6 +1236,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
                 { icon: ImageIcon, title: t('รูปภาพ', 'Photo / image'), desc: t('โมเดลเห็นรูปเลย — รูปใหญ่ถูกย่อให้อัตโนมัติ ส่งไวไม่กินเน็ต', 'The model sees the image directly. Big photos are shrunk first.'), act: () => fileRef.current?.click() },
                 { icon: FileText, title: t('เอกสาร / ไฟล์ข้อความ', 'Document / file'), desc: t('คัดลอกเนื้อหาส่งให้ AI อ่าน — รองรับ txt, md, code, PDF (Gemini)', 'Content is copied for the AI to read — txt, md, code, PDF (Gemini)'), act: () => docRef.current?.click() },
                 { icon: FolderOpen, title: t('เลือกจากไฟล์ในเครื่อง', 'From files'), desc: t('ไฟล์อะไรก็ได้ ขนาดไหนก็ได้ ไม่คัดลอก — แนบชื่อไฟล์ไปด้วย', 'Any file, any size — attached by name'), act: () => anyFileRef.current?.click() },
+                { icon: BookmarkPlus, title: t('คำสั่งลัดของฉัน', 'My saved prompts'), desc: t('คลังข้อความที่ใช้บ่อย แตะเดียวใส่ลงช่องพิมพ์', 'Your frequently-used prompts — one tap to insert'), act: () => setPromptSheetOpen(true) },
               ].map((o) => (
                 <button key={o.title} onClick={() => { setAttachSheetOpen(false); hapticTap(); o.act(); }} className="w-full glass rounded-2xl p-3.5 flex items-center gap-3 text-left hover:border-[var(--acc1)] transition">
                   <span className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: 'color-mix(in srgb, var(--acc1) 14%, transparent)', color: 'var(--acc1)' }}>
@@ -1274,6 +1381,21 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
                 </button>
               ))}
             </div>
+            <div className="rounded-xl px-3 py-2.5 text-[10px] leading-relaxed mb-2.5" style={{ background: 'color-mix(in srgb, var(--acc1) 8%, transparent)', color: 'var(--text2)' }}>
+              {t('ทำไมฟรีเทียร์ในแอปถึงช้ากว่า AI Studio? — AI Studio ใช้โควตาภายในของ Google ส่วน API สาธารณะแบบฟรีถูกจำกัดจำนวนครั้งต่อนาที ถ้าติด limit ฮารุจะถามก่อนสลับโมเดลให้เสมอ (ไม่สลับเงียบ ๆ)', 'Why is the free tier slower than AI Studio? — AI Studio runs on Google\u2019s internal quota; the public free API is rate-limited per minute. On a limit, Haru always asks before switching models (never silently).')}
+            </div>
+            <Btn small variant="soft" className="w-full mb-2" onClick={() => {
+              if (provider?.kind === 'gemini') {
+                updateConversation(conv.id, { model: 'gemini-2.5-flash', params: { ...conv.params, thinking: 'low', maxTokens: 4096 } });
+                toast(t('เปิดโหมดเร็วแล้ว — gemini-2.5-flash + คิดน้อย ตอบไว', 'Fast mode on — gemini-2.5-flash, light thinking, quick answers'));
+              } else {
+                updateConversation(conv.id, { keyId: '', model: 'openai-fast' });
+                toast(t('เปิดโหมดเร็วแล้ว — ใช้ openai-fast ฟรีไม่ต้องใช้คีย์', 'Fast mode on — free keyless openai-fast'));
+              }
+              setModelSheetOpen(false);
+            }}>
+              <Zap size={13} /> {t('โหมดเร็ว (เน้นไว ประหยัดโควตา)', 'Fast mode (speed & quota friendly)')}
+            </Btn>
             <Btn small variant="soft" className="w-full" onClick={() => { setModelSheetOpen(false); setShowRunSettings(true); }}>
               <SlidersHorizontal size={13} /> {t('ตั้งค่าขั้นสูง (พารามิเตอร์/System prompt)', 'Advanced (parameters / system prompt)')}
             </Btn>
@@ -1313,6 +1435,88 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
           </motion.div>
         </>
       )}
+
+      {/* ===== Modal: ติด Rate Limit — ถามก่อนสลับโมเดล (ไม่สลับเงียบ ๆ) ===== */}
+      <Modal open={limitOffer !== null} onClose={() => setLimitOffer(null)} title={t('โมเดลที่เลือกติด Limit อยู่ตอนนี้', 'Your selected model is rate-limited')}>
+        {limitOffer && (
+          <div className="space-y-3">
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--text2)' }}>
+              {t('ฮารุไม่สลับโมเดลให้เองเงียบ ๆ เพราะคุณอาจตั้งใจใช้ตัวนี้อยู่ — จะเอายังไงดี?', 'Haru never switches models silently — you chose this one deliberately. What would you like to do?')}
+            </p>
+            <Btn variant="soft" className="w-full" onClick={() => { const txt = limitOffer.text; setLimitOffer(null); window.setTimeout(() => { void send(txt); }, 80); }}>
+              <RefreshCw size={14} /> {t('รอสักครู่แล้วลองใหม่ด้วยโมเดลเดิม', 'Wait & retry with the same model')}
+            </Btn>
+            <Btn className="w-full" onClick={() => { const txt = limitOffer.text; setLimitOffer(null); window.setTimeout(() => { void send(txt, { forceFallback: true }); }, 80); }}>
+              <Zap size={14} /> {t(`สลับไป ${limitOffer.fallbackLabel} เฉพาะคำตอบนี้`, `Switch to ${limitOffer.fallbackLabel} for this answer only`)}
+            </Btn>
+            <div className="text-[10px] text-center" style={{ color: 'var(--text2)' }}>
+              {t('คำตอบจากโมเดลสำรองจะติดป้ายบอกชัดเจน — เปิดสลับอัตโนมัติได้ใน Settings ถ้าต้องการ', 'Fallback answers are always clearly labeled — enable auto-switch in Settings if you want')}
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* ===== Bottom sheet: คลังคำสั่งลัด ===== */}
+      {promptSheetOpen && (
+        <>
+          <div className="sheet-overlay" onClick={() => setPromptSheetOpen(false)} />
+          <motion.div initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="sheet-panel max-w-md mx-auto">
+            <div className="sheet-grab" />
+            <div className="font-bold text-base mb-1 px-1 flex items-center gap-2"><BookmarkPlus size={16} style={{ color: 'var(--acc2)' }} /> {t('คำสั่งลัดของฉัน', 'My saved prompts')}</div>
+            <p className="text-[11px] mb-3 px-1" style={{ color: 'var(--text2)' }}>{t('แตะเพื่อใส่ลงช่องพิมพ์ทันที — แก้ไขก่อนส่งได้', 'Tap to drop into the composer — edit before sending')}</p>
+            {input.trim() && (
+              <button
+                onClick={() => {
+                  const v = input.trim();
+                  const st = useVault.getState();
+                  if (!st.settings.quickPrompts.includes(v)) {
+                    st.setSettings({ quickPrompts: [v, ...st.settings.quickPrompts].slice(0, 30) });
+                    toast(t('บันทึกเป็นคำสั่งลัดแล้ว', 'Saved to your prompts'));
+                  }
+                }}
+                className="w-full glass rounded-xl py-2.5 text-xs font-medium mb-2 hover:border-[var(--acc1)] transition flex items-center justify-center gap-1.5"
+                style={{ color: 'var(--acc2)' }}
+              >
+                <BookmarkPlus size={13} /> {t('บันทึกข้อความปัจจุบันเป็นคำสั่งลัด', 'Save current message as a prompt')}
+              </button>
+            )}
+            <div className="space-y-1.5 max-h-72 overflow-y-auto">
+              {(useVault.getState().settings.quickPrompts).map((p, i) => (
+                <div key={i} className="glass rounded-xl px-3 py-2.5 flex items-center gap-2">
+                  <button onClick={() => { setInput(p); setPromptSheetOpen(false); window.setTimeout(() => inputRef.current?.focus(), 60); }} className="flex-1 min-w-0 text-left text-xs truncate hover:text-[var(--acc2)] transition">{p}</button>
+                  <button onClick={() => {
+                    const st = useVault.getState();
+                    st.setSettings({ quickPrompts: st.settings.quickPrompts.filter((_, j) => j !== i) });
+                  }} className="p-1 rounded hover:bg-white/10 shrink-0" style={{ color: 'var(--err)' }}><Trash2 size={12} /></button>
+                </div>
+              ))}
+              {useVault.getState().settings.quickPrompts.length === 0 && (
+                <div className="glass rounded-xl px-3 py-5 text-xs text-center" style={{ color: 'var(--text2)' }}>
+                  {t('ยังไม่มีคำสั่งลัด — พิมพ์ข้อความในช่องพิมพ์แล้วกดปุ่มด้านบนเพื่อบันทึก', 'No saved prompts yet — type a message and save it with the button above')}
+                </div>
+              )}
+            </div>
+          </motion.div>
+        </>
+      )}
+
+      {/* ===== Modal: ส่งออก/แชทแชท 3 แบบ ===== */}
+      <Modal open={exportOpen} onClose={() => setExportOpen(false)} title={t('ส่งออกบทสนทนา', 'Export conversation')}>
+        <div className="space-y-2">
+          <button onClick={() => { exportMd(); setExportOpen(false); }} className="w-full glass rounded-2xl p-3.5 flex items-center gap-3 text-left hover:border-[var(--acc1)] transition">
+            <FileText size={18} style={{ color: 'var(--acc2)' }} />
+            <span><span className="block text-sm font-semibold">{t('ไฟล์ Markdown (.md)', 'Markdown file (.md)')}</span><span className="block text-[11px]" style={{ color: 'var(--text2)' }}>{t('เก็บไว้แก้ไขต่อ/นำเข้าที่อื่น', 'Keep or edit elsewhere')}</span></span>
+          </button>
+          <button onClick={() => { exportHtml(); setExportOpen(false); }} className="w-full glass rounded-2xl p-3.5 flex items-center gap-3 text-left hover:border-[var(--acc1)] transition">
+            <FileJson size={18} style={{ color: 'var(--acc1)' }} />
+            <span><span className="block text-sm font-semibold">{t('ไฟล์ HTML สวย ๆ → พิมพ์เป็น PDF ได้', 'Styled HTML → print to PDF')}</span><span className="block text-[11px]" style={{ color: 'var(--text2)' }}>{t('เปิดในเบราว์เซอร์แล้วสั่งพิมพ์ → Save as PDF', 'Open in a browser, then Print → Save as PDF')}</span></span>
+          </button>
+          <button onClick={() => { void shareLong(); setExportOpen(false); }} className="w-full glass rounded-2xl p-3.5 flex items-center gap-3 text-left hover:border-[var(--acc1)] transition">
+            <Share2 size={18} style={{ color: 'var(--ok)' }} />
+            <span><span className="block text-sm font-semibold">{t('แชร์ทั้งบทสนทนาเป็นรูปภาพยาว', 'Share whole conversation as one tall image')}</span><span className="block text-[11px]" style={{ color: 'var(--text2)' }}>{t('รวมทุกข้อความในการ์ดเดียว', 'Every message in a single card')}</span></span>
+          </button>
+        </div>
+      </Modal>
 
       {/* ===== Modal เลือกเอเจนต์เป็นการ์ด ===== */}
       <Modal open={agentPickerOpen} onClose={() => setAgentPickerOpen(false)} title={t('เลือกเอเจนต์ให้ฮารุ', 'Pick an agent')} wide>
@@ -1466,10 +1670,10 @@ function ThoughtSection({ thought, live }: { thought: string; live: boolean }) {
   );
 }
 
-const MessageBubble = memo(function MessageBubble({ m, busy, isLast, retryText, onRetry, onVote, onRemember, onEdit, onRegenerate }: {
+const MessageBubble = memo(function MessageBubble({ m, busy, isLast, retryText, onRetry, onVote, onRemember, onEdit, onRegenerate, hi }: {
   m: ChatMessage; busy: boolean; isLast: boolean; retryText: string;
   onRetry: (text: string) => void; onVote: (id: string, side: 'a' | 'b') => void; onRemember: (text: string) => void;
-  onEdit?: (id: string) => void; onRegenerate?: () => void;
+  onEdit?: (id: string) => void; onRegenerate?: () => void; hi?: boolean;
 }) {
   const t = useT();
   const toast = useToast();
@@ -1480,7 +1684,7 @@ const MessageBubble = memo(function MessageBubble({ m, busy, isLast, retryText, 
     const isLong = m.content.length > 900 || m.content.split('\n').length > 20;
     const collapsed = isLong && !expanded;
     return (
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex justify-end group">
+      <motion.div id={`msg-${m.id}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex justify-end group rounded-2xl transition" style={hi ? { boxShadow: '0 0 0 2px var(--acc1)' } : undefined}>
         <div className="max-w-[85%] rounded-2xl px-4 py-3 text-[15px] btn-grad">
           {m.images && m.images.length > 0 && (
             <div className="flex gap-1.5 mb-1.5 flex-wrap justify-end">
@@ -1574,7 +1778,7 @@ const MessageBubble = memo(function MessageBubble({ m, busy, isLast, retryText, 
   }
 
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex gap-2.5">
+    <motion.div id={`msg-${m.id}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex gap-2.5 rounded-2xl transition" style={hi ? { boxShadow: '0 0 0 2px var(--acc1)' } : undefined}>
       <div className="w-8 h-8 rounded-xl glass flex items-center justify-center shrink-0 overflow-hidden">
         {m.agentTrace ? <Bot size={15} style={{ color: 'var(--acc2)' }} /> : <img src="./img/app-icon.png" alt="" className="w-8 h-8 rounded-xl object-cover" />}
       </div>
@@ -1584,6 +1788,11 @@ const MessageBubble = memo(function MessageBubble({ m, busy, isLast, retryText, 
           <a href={m.imageUrl} target="_blank" rel="noreferrer" className="block mb-2">
             <img src={m.imageUrl} alt="" className="rounded-xl max-w-full w-80" loading="lazy" />
           </a>
+        )}
+        {m.fallbackNote && (
+          <div className="text-[10px] mb-2 px-2.5 py-1.5 rounded-lg flex items-center gap-1.5" style={{ background: 'color-mix(in srgb, var(--warn) 12%, transparent)', color: 'var(--warn)' }}>
+            <Zap size={11} className="shrink-0" /> {m.fallbackNote}
+          </div>
         )}
         {m.thought && <ThoughtSection thought={m.thought} live={busy && !m.content} />}
         {m.content ? <RichContent text={m.content} /> : busy ? <TypingDots /> : null}

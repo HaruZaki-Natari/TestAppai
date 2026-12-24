@@ -104,7 +104,7 @@ export interface AgentSettings {
 
 export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
   keyId: '',
-  model: 'gemini-helium',
+  model: 'gemini-2.5-flash', // ค่าเริ่มต้นโควตาฟรีสูง — แรงและติด limit น้อยกว่า
   thinking: 'default',
   maxSteps: 12,
 };
@@ -123,6 +123,9 @@ export interface Settings {
   profileName: string; // ชื่อที่แสดงของโปรไฟล์บัญชี (ว่าง = ยังไม่ล็อกอิน)
   profileEmail: string; // อีเมลบัญชี Google
   lastBackupAt: number; // สำรองข้อมูลล่าสุดเมื่อไหร่
+  autoBackupAt: number; // สำรองอัตโนมัติในเครื่องล่าสุดเมื่อไหร่
+  autoFallbackOnLimit: boolean; // อนุญาตสลับโมเดลสำรองอัตโนมัติเมื่อติด limit (ค่าเริ่มต้น: ปิด)
+  quickPrompts: string[]; // คลังคำสั่งลัดที่ใช้บ่อย
 }
 
 export interface AgentTraceLine {
@@ -152,6 +155,7 @@ export interface ChatMessage {
   agentTrace?: AgentTraceLine[]; // สถานะระหว่างทำงานของเอเจนต์ (แสดงในหน้าแชท)
   tps?: number; // ความเร็วในการตอบ (token/วินาที โดยประมาณ)
   thought?: string; // ความคิดของโมเดล (Thinking) — พับเก็บได้แบบ AI Studio
+  fallbackNote?: string; // ป้ายบอกว่าคำตอบนี้มาจากโมเดลสำรอง (เพราะตัวที่เลือกติด limit)
   tokens?: number; // จำนวน token จริงจาก API (ถ้ามี) ใช้นับรวมทั้งแชท
 }
 

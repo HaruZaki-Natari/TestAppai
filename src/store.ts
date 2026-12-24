@@ -119,7 +119,7 @@ export const useVault = create<VaultStore>()(
       customPlugins: [],
       pluginInstances: [],
       mcpServers: [],
-      settings: { lang: 'th', theme: 'dark', accent: 'violet', agent: { ...DEFAULT_AGENT_SETTINGS }, useBiometric: false, bgEffect: 'stars', showMascot: true, themePicked: false, googleClientId: '', userEmail: '', lastBackupAt: 0, profileName: '', profileEmail: '' },
+      settings: { lang: 'th', theme: 'dark', accent: 'violet', agent: { ...DEFAULT_AGENT_SETTINGS }, useBiometric: false, bgEffect: 'stars', showMascot: true, themePicked: false, googleClientId: '', userEmail: '', lastBackupAt: 0, profileName: '', profileEmail: '', autoBackupAt: 0, autoFallbackOnLimit: false, quickPrompts: [] },
       chat: [],
       conversations: [],
       activeConvId: null,
