@@ -1,6 +1,6 @@
 // ===== หน้าแชท Haru AI v3 — สไตล์ Arena: จอต้อนรับใหญ่, Chat/Agent pill, เมนูงาน, Compare Mode,
 // แนบไฟล์ PDF/ข้อความ, พูด-ฟังเสียง, Memory, แชร์เป็นการ์ดรูป, เอเจนต์แสดงสถานะสด =====
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   AlertCircle, BookOpen, Bot, Brain, CircleStop, Columns2, Copy, Crown, Download, ExternalLink,
@@ -463,6 +463,13 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
 
   const stopAgent = () => abortRef.current?.abort();
 
+  // callback เสถียรสำหรับ memo (กัน re-render ทั้งลิสต์แชททุกครั้งที่พิมพ์)
+  const rememberMsg = useCallback((text: string) => {
+    addMemory(text);
+    toast(t('ฮารุจำให้แล้ว — ใช้ทุกแชทจากนี้ไป', 'Haru will remember this in every chat'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // ---------- เสียง: พูดแทนพิมพ์ ----------
   const micInput = async () => {
     if (listening) return;
@@ -620,46 +627,9 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
   );
 
   return (
-    <div className="grid lg:grid-cols-[210px_1fr] xl:grid-cols-[210px_1fr_290px] gap-4">
-      {/* ===== รายการบทสนทนา จัดกลุ่มตามวัน ===== */}
-      <div className="space-y-2">
-        <Btn onClick={() => newConversation({ keyId: conv.keyId, model: conv.model, systemPrompt: conv.systemPrompt, params: conv.params, agentMode: conv.agentMode })} className="w-full" small>
-          <MessageSquarePlus size={14} /> {t('แชทใหม่', 'New chat')}
-        </Btn>
-        <div className="lg:space-y-2.5 flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible pb-1">
-          {groupedConvs.map((g) => (
-            <div key={g.label} className="shrink-0 lg:w-full flex lg:flex-col gap-1.5">
-              <div className="hidden lg:block text-[10px] font-semibold px-1 uppercase tracking-wide" style={{ color: 'var(--text2)' }}>{g.label}</div>
-              {g.items.map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => useVault.setState({ activeConvId: c.id })}
-                  className={`shrink-0 lg:w-full text-left rounded-xl px-3 py-2 text-xs transition flex items-center gap-2 ${c.id === conv.id ? 'btn-grad' : 'glass hover:border-[var(--acc1)]'}`}
-                >
-                  <span className="truncate flex-1 max-w-40 lg:max-w-none flex items-center gap-1">
-                    {c.agentMode ? <Bot size={11} className="shrink-0" /> : null}
-                    {c.title.startsWith('⚔') ? <Columns2 size={11} className="shrink-0" /> : null}
-                    {c.title}
-                  </span>
-                  {c.id === conv.id && conversations.length > 1 && (
-                    <span onClick={(e) => { e.stopPropagation(); deleteConversation(c.id); }} className="opacity-70 hover:opacity-100">
-                      <Trash2 size={12} />
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
-        <div className="hidden lg:block">
-          <Btn small variant="soft" className="w-full" onClick={() => setShowRunSettings(true)}>
-            <Settings2 size={13} /> Run settings
-          </Btn>
-        </div>
-      </div>
-
-      {/* ===== พื้นที่แชท ===== */}
-      <div className="space-y-3 min-w-0">
+    <div className="flex flex-col h-full gap-2 max-w-3xl mx-auto w-full">
+      {/* ===== พื้นที่แชทเต็มจอ ===== */}
+      <div className="flex-1 min-h-0 flex flex-col gap-2">
         <Card className="p-3 flex items-center gap-2 flex-wrap">
           {conv.agentMode ? (
             <div className="w-[30px] h-[30px] rounded-xl btn-grad flex items-center justify-center shrink-0"><Bot size={16} /></div>
@@ -676,15 +646,16 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
               {conv.agentMode ? (conv.model.trim() || agentCfg.model || 'gemini-helium') : conv.model || provider?.models[0] || '—'}
             </div>
           </div>
+          <Btn small variant="ghost" onClick={() => newConversation({ keyId: conv.keyId, model: conv.model, systemPrompt: conv.systemPrompt, params: conv.params, agentMode: conv.agentMode })} title={t('แชทใหม่', 'New chat')}><MessageSquarePlus size={14} /></Btn>
           <Btn small variant="ghost" onClick={exportMd} title={t('ส่งออกแชทเป็น Markdown', 'Export chat as Markdown')}><Download size={13} /></Btn>
           <Btn small variant="ghost" onClick={regenerate} title={t('ตอบใหม่', 'Regenerate')} disabled={busy}><RefreshCw size={13} /></Btn>
-          <Btn small variant="soft" className="xl:hidden" onClick={() => setShowRunSettings(true)}>
+          <Btn small variant="soft" onClick={() => setShowRunSettings(true)}>
             <Settings2 size={13} /> {t('ตั้งค่า', 'Settings')}
           </Btn>
         </Card>
 
         {/* ===== จอแชท ===== */}
-        <Card className="p-4 min-h-[46vh] max-h-[58vh] overflow-y-auto space-y-3">
+        <Card className="p-4 flex-1 min-h-0 overflow-y-auto space-y-3">
           {conv.messages.length === 0 && (
             <div className="py-10 text-center">
               <img src="./img/haru-hello.png" alt="Haru" className="w-36 h-36 mx-auto floaty mb-3" />
@@ -707,7 +678,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
             </div>
           )}
           {conv.messages.map((m) => (
-            <MessageBubble key={m.id} m={m} busy={busy} onVote={voteCompare} onRemember={(text) => { addMemory(text); toast(t('ฮารุจำให้แล้ว — ใช้ทุกแชทจากนี้ไป', 'Haru will remember this in every chat')); }} />
+            <MessageBubble key={m.id} m={m} busy={busy} onVote={voteCompare} onRemember={rememberMsg} />
           ))}
           <div ref={bottomRef} />
         </Card>
@@ -859,15 +830,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
         </div>
       </div>
 
-      {/* ===== Run settings (เดสก์ท็อป) ===== */}
-      <div className="hidden xl:block">
-        <Card className="p-4 sticky top-4 max-h-[82vh] overflow-y-auto">
-          <div className="font-semibold text-sm mb-3 flex items-center gap-2"><Settings2 size={15} /> Run settings</div>
-          {runSettingsContent}
-        </Card>
-      </div>
-
-      {/* ===== Run settings (มือถือ/แท็บเล็ต) ===== */}
+      {/* ===== Run settings (ทุกขนาดจอ) ===== */}
       <Modal open={showRunSettings} onClose={() => setShowRunSettings(false)} title="Run settings">
         {runSettingsContent}
       </Modal>
@@ -957,7 +920,7 @@ function TraceLines({ trace }: { trace: AgentTraceLine[] }) {
 }
 
 // ---------- ข้อความ ----------
-function MessageBubble({ m, busy, onVote, onRemember }: { m: ChatMessage; busy: boolean; onVote: (id: string, side: 'a' | 'b') => void; onRemember: (text: string) => void }) {
+const MessageBubble = memo(function MessageBubble({ m, busy, onVote, onRemember }: { m: ChatMessage; busy: boolean; onVote: (id: string, side: 'a' | 'b') => void; onRemember: (text: string) => void }) {
   const t = useT();
   const toast = useToast();
   const lang = useVault((s) => s.settings.lang);
@@ -1038,7 +1001,7 @@ function MessageBubble({ m, busy, onVote, onRemember }: { m: ChatMessage; busy: 
             <img src={m.imageUrl} alt="" className="rounded-xl max-w-full w-80" loading="lazy" />
           </a>
         )}
-        {m.content ? <RichContent text={m.content} /> : busy ? <span className="cursor-blink">▌</span> : null}
+        {m.content ? <RichContent text={m.content} /> : busy ? <TypingDots /> : null}
         {m.groundings && m.groundings.length > 0 && (
           <div className="mt-2 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
             <div className="text-[10px] font-semibold mb-1 flex items-center gap-1" style={{ color: 'var(--text2)' }}>
@@ -1065,9 +1028,24 @@ function MessageBubble({ m, busy, onVote, onRemember }: { m: ChatMessage; busy: 
       </div>
     </motion.div>
   );
+});
+
+// จุดเด้ง ๆ ระหว่างฮารุกำลังคิด (ลูกเล่นน่ารัก)
+function TypingDots() {
+  const t = useT();
+  return (
+    <span className="inline-flex items-center gap-2 py-0.5">
+      <span className="inline-flex gap-1 items-center">
+        {[0, 1, 2].map((i) => (
+          <span key={i} className="typing-dot" style={{ animationDelay: `${i * 0.15}s` }} />
+        ))}
+      </span>
+      <span className="text-[11px]" style={{ color: 'var(--text2)' }}>{t('ฮารุกำลังคิด...', 'Haru is thinking...')}</span>
+    </span>
+  );
 }
 
-function RichContent({ text }: { text: string }) {
+const RichContent = memo(function RichContent({ text }: { text: string }) {
   const parts = useMemo(() => {
     const out: { type: 'text' | 'code'; lang?: string; content: string }[] = [];
     const regex = /```(\w*)\n?([\s\S]*?)```/g;
@@ -1093,7 +1071,7 @@ function RichContent({ text }: { text: string }) {
       )}
     </div>
   );
-}
+});
 
 export function CodeBlock({ lang, code }: { lang: string; code: string }) {
   const t = useT();

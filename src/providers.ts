@@ -198,9 +198,9 @@ export const FREE_KEY_GUIDES: FreeKeyGuide[] = [
 ];
 
 export const ACCENTS: Record<string, { a: string; b: string; label: string }> = {
-  violet: { a: '#8b5cf6', b: '#22d3ee', label: 'Violet' },
-  cyan: { a: '#06b6d4', b: '#3b82f6', label: 'Cyan' },
-  emerald: { a: '#10b981', b: '#a3e635', label: 'Emerald' },
-  rose: { a: '#f43f5e', b: '#fb923c', label: 'Rose' },
-  amber: { a: '#f59e0b', b: '#ef4444', label: 'Amber' },
+  violet: { a: '#7d7ff6', b: '#5aa7c7', label: 'Violet' },
+  cyan: { a: '#4fa3c4', b: '#5d7fd6', label: 'Cyan' },
+  emerald: { a: '#4cae8c', b: '#7fb069', label: 'Emerald' },
+  rose: { a: '#d66a80', b: '#c98a6b', label: 'Rose' },
+  amber: { a: '#cf9a4a', b: '#c76a5a', label: 'Amber' },
 };

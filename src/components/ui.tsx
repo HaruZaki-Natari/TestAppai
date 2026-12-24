@@ -1,7 +1,7 @@
 // ===== UI Components กลางของแอป =====
-import { createContext, useCallback, useContext, useState, type ReactNode, type InputHTMLAttributes, type TextareaHTMLAttributes, type SelectHTMLAttributes } from 'react';
+import { Children, createContext, isValidElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type InputHTMLAttributes, type TextareaHTMLAttributes, type SelectHTMLAttributes } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertCircle, CheckCircle2, Copy, Info, Loader2, X } from 'lucide-react';
+import { AlertCircle, Check, CheckCircle2, ChevronDown, Copy, Info, Loader2, X } from 'lucide-react';
 
 export type PageId = 'dashboard' | 'keys' | 'plugins' | 'mcp' | 'chat' | 'agents' | 'githubstudio' | 'imagestudio' | 'settings';
 
@@ -116,8 +116,66 @@ export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
 export function TextArea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea {...props} className={`field ${props.className ?? ''}`} />;
 }
-export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...props} className={`field ${props.className ?? ''}`} />;
+// ---------- ดรอปดาวน์ของแอปเราเอง (ไม่ใช้ native select ของเครื่อง — สวยและเข้าธีม) ----------
+export function Select({ value, onChange, children, className = '', disabled }: SelectHTMLAttributes<HTMLSelectElement>) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const options: { value: string; label: ReactNode }[] = [];
+  Children.forEach(children, (child) => {
+    if (isValidElement(child) && child.type === 'option') {
+      const pp = child.props as { value?: string | number; children?: ReactNode };
+      options.push({ value: String(pp.value ?? ''), label: pp.children });
+    }
+  });
+  const current = options.find((o) => o.value === String(value ?? ''));
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, [open]);
+  const emit = (v: string) =>
+    onChange?.({ target: { value: v }, currentTarget: { value: v } } as unknown as React.ChangeEvent<HTMLSelectElement>);
+  return (
+    <div ref={ref} className={`relative ${className}`}>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen(!open)}
+        className="field w-full flex items-center justify-between gap-2 text-left"
+      >
+        <span className="truncate">{current?.label ?? String(value ?? '')}</span>
+        <ChevronDown size={14} className={`shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} style={{ color: 'var(--text2)' }} />
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: -6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.98 }}
+            transition={{ duration: 0.14 }}
+            className="absolute z-[80] mt-1.5 w-full min-w-36 rounded-2xl p-1.5 shadow-2xl max-h-64 overflow-y-auto"
+            style={{ background: 'var(--card-solid)', border: '1px solid var(--border)' }}
+          >
+            {options.map((o) => {
+              const active = o.value === String(value ?? '');
+              return (
+                <button
+                  type="button"
+                  key={o.value}
+                  onClick={() => { emit(o.value); setOpen(false); }}
+                  className={`w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-left text-sm transition ${active ? 'btn-grad' : 'hover:bg-white/5'}`}
+                >
+                  <span className="flex-1 truncate">{o.label}</span>
+                  {active && <Check size={13} className="shrink-0" />}
+                </button>
+              );
+            })}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
 }
 
 // ---------- Modal ----------
@@ -129,7 +187,7 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
           className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center p-0 sm:p-4"
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
         >
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+          <div className="absolute inset-0 bg-black/70" onClick={onClose} />
           <motion.div
             initial={{ y: 40, opacity: 0, scale: 0.98 }}
             animate={{ y: 0, opacity: 1, scale: 1 }}

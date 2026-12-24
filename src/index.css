@@ -3,19 +3,19 @@
 @tailwind utilities;
 
 :root {
-  --bg: #0a0e17;
-  --bg2: #0d1220;
-  --card: rgba(255, 255, 255, 0.04);
-  --card-solid: #111828;
-  --border: rgba(255, 255, 255, 0.075);
-  --text: #eaeef8;
-  --text2: #8b98b0;
-  --acc1: #7c6cf6;
-  --acc2: #2dd4e8;
-  --ok: #34d399;
-  --warn: #fbbf24;
-  --err: #f87171;
-  --shadow-soft: 0 8px 30px -12px rgba(0, 0, 0, 0.45);
+  --bg: #0a0c11;
+  --bg2: #0d1017;
+  --card: rgba(255, 255, 255, 0.035);
+  --card-solid: #14171f;
+  --border: rgba(255, 255, 255, 0.07);
+  --text: #e9ecf4;
+  --text2: #8a92a6;
+  --acc1: #7d7ff6;
+  --acc2: #5aa7c7;
+  --ok: #4cae8c;
+  --warn: #d3a24a;
+  --err: #d66868;
+  --shadow-soft: 0 8px 26px -14px rgba(0, 0, 0, 0.5);
 }
 
 [data-theme='light'] {
@@ -61,8 +61,6 @@ button {
 .glass {
   background: var(--card);
   border: 1px solid var(--border);
-  backdrop-filter: blur(8px) saturate(1.15);
-  -webkit-backdrop-filter: blur(8px) saturate(1.15);
 }
 
 .lift {
@@ -92,14 +90,13 @@ button {
 }
 
 .btn-grad {
-  background: linear-gradient(135deg, var(--acc1), var(--acc2));
+  background: linear-gradient(135deg, var(--acc1), color-mix(in srgb, var(--acc1) 55%, var(--acc2)));
   color: #fff;
-  box-shadow: 0 6px 22px -8px color-mix(in srgb, var(--acc1) 60%, transparent);
+  box-shadow: 0 4px 16px -8px color-mix(in srgb, var(--acc1) 45%, transparent);
   transition: filter 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
 }
 .btn-grad:hover {
-  filter: brightness(1.07);
-  box-shadow: 0 10px 28px -8px color-mix(in srgb, var(--acc1) 70%, transparent);
+  filter: brightness(1.06);
 }
 .btn-grad:active {
   transform: scale(0.97);
@@ -146,18 +143,13 @@ select.field option {
   background: color-mix(in srgb, var(--acc1) 40%, transparent);
 }
 
-/* พื้นหลังตกแต่ง — เบาลงเพื่อความลื่น */
-.orb {
-  position: fixed;
-  border-radius: 9999px;
-  filter: blur(70px);
-  opacity: 0.22;
-  pointer-events: none;
-  z-index: 0;
-  will-change: transform;
-}
-[data-theme='light'] .orb {
-  opacity: 0.18;
+/* ตัด orb เบลอร์ออกทั้งหมด (ทั้งแล็กทั้งจ้า) — ใช้พื้นหลังไล่เฉดนิ่ง ๆ แทน */
+.orb { display: none; }
+body {
+  background:
+    radial-gradient(900px 500px at 85% -10%, color-mix(in srgb, var(--acc1) 7%, transparent), transparent 60%),
+    radial-gradient(700px 420px at -10% 110%, color-mix(in srgb, var(--acc2) 6%, transparent), transparent 60%),
+    var(--bg);
 }
 
 @keyframes floaty {
@@ -178,6 +170,20 @@ select.field option {
   50% { opacity: 0 }
 }
 .cursor-blink { animation: blink 1s steps(1) infinite; }
+
+/* จุดคิดของฮารุ (ลูกเล่นน่ารัก ๆ ระหว่างรอคำตอบ) */
+@keyframes typingBounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.4 }
+  30% { transform: translateY(-4px); opacity: 1 }
+}
+.typing-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--acc2);
+  display: inline-block;
+  animation: typingBounce 1s infinite;
+}
 
 /* โหลดแบบ shimmer */
 @keyframes shimmer {

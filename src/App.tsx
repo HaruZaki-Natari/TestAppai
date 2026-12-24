@@ -1,18 +1,20 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+// ===== Haru AI v3.1 — โครงใหม่: แชทเต็มจอ + ลิ้นชักเมนู 3 ขีดซ้ายสไตล์ Claude (โทนเข้มพรีเมี่ยม) =====
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Bot, Blocks, Github, Grid3x3, Image as ImageIcon, KeyRound, LayoutDashboard,
-  MessagesSquare, Moon, Network, Search as SearchIcon, Settings as SettingsIcon, Sun,
+  Bot, Blocks, Github, Image as ImageIcon, KeyRound, LayoutDashboard, Lock, Menu,
+  MessageSquarePlus, MessagesSquare, Moon, Network, Search as SearchIcon,
+  Settings as SettingsIcon, Sun, X,
 } from 'lucide-react';
 import { useVault } from './store';
 import { useT } from './i18n';
 import { ACCENTS } from './providers';
-import { Modal, Spinner, ToastProvider, useToast, type PageId } from './components/ui';
+import { Spinner, ToastProvider, useToast, type PageId } from './components/ui';
 import CommandPalette from './components/CommandPalette';
 import { checkForUpdate } from './haruFeatures';
 import LockScreen from './components/LockScreen';
 
-// โหลดหน้าแบบ lazy — เปิดแอปเร็วขึ้นมาก (แต่ละหน้าโหลดเมื่อเปิดใช้จริงเท่านั้น)
+// โหลดหน้าแบบ lazy — เปิดแอปเร็วขึ้นมาก
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const KeysPage = lazy(() => import('./pages/KeysPage'));
 const PluginsPage = lazy(() => import('./pages/PluginsPage'));
@@ -40,22 +42,21 @@ function UpdateNotifier() {
 }
 
 const NAV: { id: PageId; icon: typeof LayoutDashboard; th: string; en: string }[] = [
+  { id: 'chat', icon: MessagesSquare, th: 'แชท AI', en: 'AI Chat' },
   { id: 'dashboard', icon: LayoutDashboard, th: 'ภาพรวม', en: 'Overview' },
   { id: 'keys', icon: KeyRound, th: 'API Keys', en: 'API Keys' },
-  { id: 'chat', icon: MessagesSquare, th: 'แชท AI', en: 'AI Chat' },
   { id: 'agents', icon: Bot, th: 'เอเจนต์', en: 'Agents' },
+  { id: 'imagestudio', icon: ImageIcon, th: 'สตูดิโอภาพ', en: 'Image Studio' },
+  { id: 'githubstudio', icon: Github, th: 'GitHub Studio', en: 'GitHub Studio' },
   { id: 'plugins', icon: Blocks, th: 'ปลั๊กอิน', en: 'Plugins' },
   { id: 'mcp', icon: Network, th: 'MCP', en: 'MCP' },
-  { id: 'githubstudio', icon: Github, th: 'GitHub Studio', en: 'GitHub Studio' },
-  { id: 'imagestudio', icon: ImageIcon, th: 'สตูดิโอภาพ', en: 'Image Studio' },
+  { id: 'settings', icon: SettingsIcon, th: 'ตั้งค่า', en: 'Settings' },
 ];
-
-const BOTTOM_NAV: PageId[] = ['dashboard', 'keys', 'chat', 'agents', 'plugins'];
 
 export default function App() {
   const t = useT();
-  const [page, setPage] = useState<PageId>('dashboard');
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [page, setPage] = useState<PageId>('chat'); // แชทเป็นหน้าหลัก เปิดมาเจอฮารุเลย
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -67,6 +68,8 @@ export default function App() {
   const settings = useVault((s) => s.settings);
   const setSettings = useVault((s) => s.setSettings);
   const locked = useVault((s) => s.locked);
+  const conversations = useVault((s) => s.conversations);
+  const pin = useVault((s) => s.pin);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -81,11 +84,11 @@ export default function App() {
     if (useVault.getState().pin) useVault.setState({ locked: true });
   }, []);
 
-  const go = (p: PageId) => {
+  const go = useCallback((p: PageId) => {
     setPage(p);
-    setMenuOpen(false);
+    setDrawerOpen(false);
     window.scrollTo({ top: 0 });
-  };
+  }, []);
 
   const pages: Record<PageId, JSX.Element> = {
     dashboard: <Dashboard go={go} />,
@@ -98,124 +101,58 @@ export default function App() {
     imagestudio: <ImageStudioPage />,
     settings: <SettingsPage />,
   };
-  // (หน้าทั้งหมดโหลดแบบ lazy — เปิดแอปเร็วขึ้นมาก)
 
-  const Logo = ({ compact }: { compact?: boolean }) => (
-    <div className="flex items-center gap-3">
-      <img src="./img/app-icon.png" alt="logo" className={`${compact ? 'w-8 h-8' : 'w-10 h-10'} rounded-[30%] shadow-lg`} />
-      {!compact && (
-        <div>
-          <div className="font-bold leading-tight grad-text text-lg">Haru AI</div>
-          <div className="text-[11px]" style={{ color: 'var(--text2)' }}>
-            ผู้ช่วย AI ส่วนตัว · Keys · Agents
-          </div>
-        </div>
-      )}
-    </div>
-  );
-
-  const quickToggles = (
-    <div className="flex items-center gap-1">
-      <button
-        onClick={() => setSettings({ lang: settings.lang === 'th' ? 'en' : 'th' })}
-        className="px-2.5 py-1.5 rounded-lg text-xs font-semibold glass hover:border-[var(--acc1)] transition"
-        title="ภาษา / Language"
-      >
-        {settings.lang === 'th' ? 'TH' : 'EN'}
-      </button>
-      <button
-        onClick={() => setSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}
-        className="p-2 rounded-lg glass hover:border-[var(--acc1)] transition"
-        title={t('สลับธีม', 'Toggle theme')}
-      >
-        {settings.theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
-      </button>
-    </div>
-  );
+  const currentNav = NAV.find((n) => n.id === page);
 
   return (
     <ToastProvider>
-      <div className="min-h-screen relative overflow-x-hidden">
-        <div className="orb w-80 h-80 -top-28 -left-20" style={{ background: 'var(--acc1)' }} />
-        <div className="orb w-80 h-80 top-1/3 -right-28" style={{ background: 'var(--acc2)' }} />
-        <div className="orb w-72 h-72 -bottom-20 left-1/4" style={{ background: 'var(--acc1)', opacity: 0.14 }} />
-
+      <div className="min-h-screen relative">
         <UpdateNotifier />
         <CommandPalette open={paletteOpen && !locked} onClose={() => setPaletteOpen(false)} go={go} />
         {locked ? (
           <LockScreen />
         ) : (
-          <div className="relative z-10 flex">
-            {/* ===== Sidebar (เดสก์ท็อป) ===== */}
-            <aside className="hidden lg:flex flex-col w-64 shrink-0 h-screen sticky top-0 p-5 gap-1">
-              <div className="mb-4 px-2 pt-1">
-                <Logo />
+          <div className="relative z-10">
+            {/* ===== Header บางเฉียบ: 3 ขีดซ้าย + ชื่อหน้า + ปุ่มลัด ===== */}
+            <header
+              className="sticky top-0 z-40 px-3 py-2.5 flex items-center gap-2"
+              style={{ background: 'var(--bg)', borderBottom: '1px solid var(--border)' }}
+            >
+              <button onClick={() => setDrawerOpen(true)} className="p-2.5 rounded-xl hover:bg-white/5 transition" title={t('เมนู', 'Menu')}>
+                <Menu size={20} />
+              </button>
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <img src="./img/app-icon.png" alt="" className="w-6 h-6 rounded-[30%]" />
+                <span className="font-bold text-sm truncate">{currentNav ? t(currentNav.th, currentNav.en) : 'Haru AI'}</span>
               </div>
-              {NAV.map((n) => {
-                const active = page === n.id;
-                return (
-                  <button
-                    key={n.id}
-                    onClick={() => go(n.id)}
-                    className={`relative flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                      active ? '' : 'hover:bg-white/5'
-                    }`}
-                    style={active ? undefined : { color: 'var(--text2)' }}
-                  >
-                    {active && (
-                      <motion.div
-                        layoutId="navPill"
-                        className="absolute inset-0 rounded-xl btn-grad"
-                        transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-                      />
-                    )}
-                    <span className={`relative z-10 flex items-center gap-3 ${active ? 'text-white' : ''}`}>
-                      <n.icon size={17} /> {t(n.th, n.en)}
-                    </span>
-                  </button>
-                );
-              })}
-              <div className="mt-auto space-y-3">
-                <button
-                  onClick={() => go('settings')}
-                  className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition w-full ${
-                    page === 'settings' ? 'btn-grad' : 'hover:bg-white/5'
-                  }`}
-                  style={page === 'settings' ? undefined : { color: 'var(--text2)' }}
-                >
-                  <SettingsIcon size={17} /> {t('ตั้งค่า', 'Settings')}
-                </button>
-                <div className="px-2 flex items-center justify-between">
-                  {quickToggles}
-                  <span className="text-[10px]" style={{ color: 'var(--text2)' }}>v3.0.0</span>
-                </div>
-              </div>
-            </aside>
+              <button onClick={() => setPaletteOpen(true)} className="p-2.5 rounded-xl hover:bg-white/5 transition" title={t('ค้นหาคำสั่ง (Ctrl+K)', 'Command palette (Ctrl+K)')}>
+                <SearchIcon size={17} />
+              </button>
+              <button
+                onClick={() => setSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}
+                className="p-2.5 rounded-xl hover:bg-white/5 transition"
+                title={t('สลับธีม', 'Toggle theme')}
+              >
+                {settings.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+              </button>
+            </header>
 
-            {/* ===== เนื้อหาหลัก ===== */}
-            <div className="flex-1 min-w-0">
-              <header className="lg:hidden sticky top-0 z-40 glass border-x-0 border-t-0 rounded-none px-4 py-3 flex items-center justify-between" style={{ background: 'color-mix(in srgb, var(--bg) 82%, transparent)' }}>
-                <Logo compact />
-                <div className="font-bold grad-text">Haru AI</div>
-                <div className="flex items-center gap-1.5">
-                  {quickToggles}
-                  <button onClick={() => setPaletteOpen(true)} className="p-2 rounded-lg glass" title={t('ค้นหาคำสั่ง (Ctrl+K)', 'Command palette (Ctrl+K)')}>
-                    <SearchIcon size={15} />
-                  </button>
-                  <button onClick={() => setMenuOpen(true)} className="p-2 rounded-lg glass" title={t('เมนูทั้งหมด', 'All pages')}>
-                    <Grid3x3 size={15} />
-                  </button>
-                </div>
-              </header>
-
-              <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-28 lg:pb-12">
+            {/* ===== เนื้อหาเต็มจอ — หน้าแชทไม่ต้องเลื่อนทั้งหน้า ===== */}
+            {page === 'chat' ? (
+              <main className="h-[calc(100dvh-53px)] px-3 pt-2 pb-2">
+                <Suspense fallback={<div className="py-24 flex justify-center"><Spinner size={26} /></div>}>
+                  {pages[page]}
+                </Suspense>
+              </main>
+            ) : (
+              <main className="max-w-4xl mx-auto px-4 pt-4 pb-10">
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={page}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.16, ease: 'easeOut' }}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.12 }}
                   >
                     <Suspense fallback={<div className="py-24 flex justify-center"><Spinner size={26} /></div>}>
                       {pages[page]}
@@ -223,43 +160,112 @@ export default function App() {
                   </motion.div>
                 </AnimatePresence>
               </main>
-            </div>
+            )}
 
-            {/* ===== Bottom Nav (มือถือ / APK) ===== */}
-            <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 glass border-x-0 border-b-0 rounded-none safe-bottom" style={{ background: 'color-mix(in srgb, var(--bg) 88%, transparent)' }}>
-              <div className="flex items-center justify-around px-2 py-2">
-                {BOTTOM_NAV.map((id) => {
-                  const n = NAV.find((x) => x.id === id)!;
-                  const active = page === n.id;
-                  return (
-                    <button key={n.id} onClick={() => go(n.id)} className="flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl transition">
-                      <div className={`p-1.5 rounded-xl transition ${active ? 'btn-grad' : ''}`} style={active ? undefined : { color: 'var(--text2)' }}>
-                        <n.icon size={18} />
-                      </div>
-                      <span className="text-[10px] font-medium" style={{ color: active ? 'var(--text)' : 'var(--text2)' }}>
-                        {t(n.th, n.en)}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </nav>
-
-            {/* ===== เมนูทั้งหมด (มือถือ) ===== */}
-            <Modal open={menuOpen} onClose={() => setMenuOpen(false)} title={t('ไปที่หน้า...', 'Go to...')}>
-              <div className="grid grid-cols-3 gap-2.5">
-                {[...NAV, { id: 'settings' as PageId, icon: SettingsIcon, th: 'ตั้งค่า', en: 'Settings' }].map((n) => (
-                  <button
-                    key={n.id}
-                    onClick={() => go(n.id)}
-                    className={`rounded-2xl p-4 flex flex-col items-center gap-2 text-xs font-medium transition ${page === n.id ? 'btn-grad' : 'glass hover:border-[var(--acc1)]'}`}
+            {/* ===== ลิ้นชักเมนู 3 ขีด (สไตล์ Claude) ===== */}
+            <AnimatePresence>
+              {drawerOpen && (
+                <>
+                  <motion.div
+                    initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    transition={{ duration: 0.15 }}
+                    className="fixed inset-0 z-[95] bg-black/60"
+                    onClick={() => setDrawerOpen(false)}
+                  />
+                  <motion.aside
+                    initial={{ x: -300 }} animate={{ x: 0 }} exit={{ x: -300 }}
+                    transition={{ type: 'spring', damping: 32, stiffness: 350 }}
+                    className="fixed left-0 top-0 bottom-0 z-[96] w-[290px] max-w-[85vw] flex flex-col"
+                    style={{ background: 'var(--bg2)', borderRight: '1px solid var(--border)' }}
                   >
-                    <n.icon size={20} />
-                    {t(n.th, n.en)}
-                  </button>
-                ))}
-              </div>
-            </Modal>
+                    {/* แบรนด์ */}
+                    <div className="flex items-center gap-2.5 px-4 pt-5 pb-4">
+                      <img src="./img/app-icon.png" alt="" className="w-9 h-9 rounded-[30%]" />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-bold grad-text leading-tight">Haru AI</div>
+                        <div className="text-[10px]" style={{ color: 'var(--text2)' }}>v3.1.0 · {t('ผู้ช่วย AI ส่วนตัว', 'Personal AI')}</div>
+                      </div>
+                      <button onClick={() => setDrawerOpen(false)} className="p-2 rounded-xl hover:bg-white/5 transition"><X size={16} /></button>
+                    </div>
+
+                    {/* แชทใหม่ */}
+                    <div className="px-4 pb-3">
+                      <button
+                        onClick={() => { useVault.getState().newConversation(); go('chat'); }}
+                        className="w-full btn-grad rounded-2xl px-4 py-3 text-sm font-semibold flex items-center justify-center gap-2"
+                      >
+                        <MessageSquarePlus size={16} /> {t('แชทใหม่', 'New chat')}
+                      </button>
+                    </div>
+
+                    {/* เล่นล่าสุด */}
+                    <div className="px-2 flex-1 min-h-0 overflow-y-auto">
+                      {conversations.length > 0 && (
+                        <>
+                          <div className="px-3 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text2)' }}>
+                            {t('ล่าสุด', 'Recents')}
+                          </div>
+                          <div className="space-y-0.5 mb-3">
+                            {conversations.slice(0, 8).map((c) => (
+                              <button
+                                key={c.id}
+                                onClick={() => { useVault.setState({ activeConvId: c.id }); go('chat'); }}
+                                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] hover:bg-white/5 transition"
+                                style={{ color: 'var(--text2)' }}
+                              >
+                                <MessagesSquare size={13} className="shrink-0 opacity-70" />
+                                <span className="truncate">{c.title}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </>
+                      )}
+
+                      {/* เมนูทั้งหมด */}
+                      <div className="px-3 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text2)' }}>
+                        {t('ทุกอย่างในแอป', 'Everything')}
+                      </div>
+                      <div className="space-y-0.5">
+                        {NAV.map((n) => {
+                          const active = page === n.id;
+                          return (
+                            <button
+                              key={n.id}
+                              onClick={() => go(n.id)}
+                              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition ${active ? 'btn-grad font-semibold' : 'hover:bg-white/5'}`}
+                              style={active ? undefined : { color: 'var(--text2)' }}
+                            >
+                              <n.icon size={16} className="shrink-0" />
+                              {t(n.th, n.en)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* ท้ายลิ้นชัก: ฮารุ + ปุ่มลัด */}
+                    <div className="px-4 py-3 flex items-center gap-2" style={{ borderTop: '1px solid var(--border)' }}>
+                      <img src="./img/haru-sleep.png" alt="" className="w-9 h-9 rounded-xl object-cover" />
+                      <div className="flex-1 min-w-0 text-[10px] leading-tight" style={{ color: 'var(--text2)' }}>
+                        {t('ฮารุพร้อมช่วยเสมอ', 'Haru is always here')}
+                      </div>
+                      <button
+                        onClick={() => setSettings({ lang: settings.lang === 'th' ? 'en' : 'th' })}
+                        className="px-2.5 py-1.5 rounded-lg text-xs font-semibold hover:bg-white/5 transition"
+                        style={{ border: '1px solid var(--border)' }}
+                      >
+                        {settings.lang === 'th' ? 'TH' : 'EN'}
+                      </button>
+                      {pin && (
+                        <button onClick={() => { useVault.getState().lockNow(); setDrawerOpen(false); }} className="p-2 rounded-lg hover:bg-white/5 transition" title={t('ล็อกแอป', 'Lock app')}>
+                          <Lock size={15} />
+                        </button>
+                      )}
+                    </div>
+                  </motion.aside>
+                </>
+              )}
+            </AnimatePresence>
           </div>
         )}
       </div>
