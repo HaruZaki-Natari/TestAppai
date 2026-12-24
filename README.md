@@ -2,7 +2,7 @@
 
 <img src="assets/splash.png" alt="Haru AI banner" width="100%" />
 
-# 🐰 Haru AI v5.0
+# 🐰 Haru AI v5.1
 
 **ผู้ช่วย AI ส่วนตัวครบวงจรบนมือถือ — แชท AI · ทีม AI หลายโมเดลคุยกันเอง · เอเจนต์ · คลังคีย์ · ปลั๊กอิน · MCP · สตูดิโอภาพ · GitHub Studio**
 *All-in-one personal AI assistant for Android — AI chat · multi-model AI teams · agents · key vault · plugins · MCP · image studio · GitHub studio*
@@ -24,6 +24,8 @@
 - **หลายบทสนทนาไม่จำกัด** — จัดการได้ครบในลิ้นชัก: **กดค้างหรือปุ่ม 3 จุด** → เปลี่ยนชื่อ / ปักหมุดไว้บนสุด / เลือกหลายอันแล้วลบรวด / ส่งออกเป็นไฟล์ Markdown / ลบ (มีระบบยืนยันกันพลาด) พร้อม**ช่องค้นหาบทสนทนา** (ค้นจากชื่อและเนื้อหา) และแสดงวันที่/จำนวนข้อความใต้ชื่อ
 - **เลือกโมเดลง่าย ๆ** — ปุ่ม **Model ▾** ข้างล่างช่องพิมพ์ รวมทุกคีย์ที่ใส่ไว้ทั้งหมด + โหมดฟรีไม่ใช้คีย์ (Pollinations) พร้อมปุ่มดึงรายชื่อโมเดลอัตโนมัติและแคชไว้ในเครื่อง
 - **เมนูแนบไฟล์แบบ bottom sheet** — ถ่ายรูปจากกล้อง / รูปภาพ (ย่อรูปใหญ่อัตโนมัติก่อนส่ง ประหยัดเน็ต) / เอกสาร-ไฟล์ข้อความ (txt, md, โค้ด, PDF สำหรับ Gemini) / ไฟล์อะไรก็ได้
+- **Haru Agent 2.0 — เครื่องยนต์เอเจนต์ใหม่ เร็วและแม่นขึ้นมาก** — ใช้ native function calling ของ API โดยตรง (เลิกเดาบล็อกข้อความแบบเดิม) สำหรับทุกผู้ให้บริการ OpenAI-compatible รวม TokenRouter/DeepSeek: เรียกหลายเครื่องมือพร้อมกันได้, temperature ต่ำตอนเรียกเครื่องมือ, validate อาร์กิวเมนต์ + ป้อน error กลับให้โมเดลแก้ตัวเอง, กันวน error ซ้ำ, system prompt กระชับ คิดน้อยลง ตอบไวขึ้น
+- **แก้บั๊ก GitHub 404 รัว ๆ ในเอเจนต์** — โมเดลส่ง "owner/repo" ในช่องเดียวได้แล้ว, ทุกเครื่องมือ GitHub ใช้ repo/branch ที่เลือกจากชิปในแชทเป็นค่าเริ่มต้นอัตโนมัติ, และถ้าไม่พบจริง ๆ จะได้ข้อความภาษาคนพร้อมรายชื่อ repo ที่มีจริงให้แก้ตัวทันที
 - **ระบบ Rate Limit ยุติธรรม (ไม่สลับโมเดลเงียบ ๆ)** — เมื่อโมเดลที่เลือกติด limit ฮารุจะ "ถามก่อนเสมอ" พร้อมปุ่ม รอแล้วลองใหม่ / สลับตัวเร็วเฉพาะคำตอบนี้, คำตอบจากโมเดลสำรองติดป้ายบอกชัดทุกครั้ง, สวิตช์สลับอัตโนมัติเปิดเองได้ใน Settings (ปิดไว้ก่อน), โมเดลเริ่มใหม่ = gemini-2.5-flash โควตาฟรีสูง, ปุ่ม "โหมดเร็ว" ในเมนูโมเดล และคำอธิบายในแอปว่าทำไมฟรีเทียร์ช้ากว่า AI Studio
 - **ค้นหาในเนื้อแชท** — แว่นขยายในหน้าแชท ค้นทุกข้อความ กระโดดขึ้น/ลงพร้อมไฮไลต์
 - **คลังคำสั่งลัดของฉัน** — บันทึกข้อความที่ใช้บ่อย แตะเดียวใส่ลงช่องพิมพ์
@@ -119,6 +121,8 @@
 - **Long messages/code auto-collapse into a "Text" chip** — tap to expand, keeping chats fast and lag-free
 - **tok/s speed readout** on every answer, cute "Haru is thinking..." dots, retry button when the network drops mid-answer, automatic trimming of old context in long chats
 - **Full run settings**: system instructions, temperature, top-p, max tokens, stop sequences, structured JSON output, thinking level, **Google Search grounding with clickable sources**, safety presets, auto text-to-speech
+- **Haru Agent 2.0 — new, much faster & more accurate agent engine** — native API function calling (no more guessed text blocks) for every OpenAI-compatible provider incl. TokenRouter/DeepSeek: parallel tool calls, low tool-turn temperature, argument validation with self-correction on errors, repeated-error guard, tighter system prompt — less thinking, faster answers
+- **Fixed the agent's GitHub 404 storms** — models may now pass "owner/repo" in one field, every GitHub tool defaults to the chat-selected repo/branch, and real 404s return a human-readable hint plus the actual repo list so the model recovers instantly
 - **Fair rate-limit handling (never silent)** — on a model limit Haru always asks first (retry same model / switch for this answer only), fallback answers are clearly labeled, an opt-in auto-switch lives in Settings (off by default), new default model is high-quota gemini-2.5-flash, plus a "Fast mode" button and an in-app explainer why the free tier is slower than AI Studio
 - **Search inside a conversation** — magnifier in the chat screen jumps between matches with highlight
 - **Saved prompt library** — store your go-to prompts, one tap inserts into the composer

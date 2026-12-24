@@ -439,6 +439,38 @@ export async function chatComplete(p: ChatParams): Promise<string> {
   return chatStream(p, () => {});
 }
 
+// ----- Native function calling สำหรับ Haru Agent 2.0 (OpenAI-compatible) -----
+export interface ToolCallReq { id: string; type: 'function'; function?: { name?: string; arguments?: string } }
+export async function chatToolsComplete(
+  p: ChatParams,
+  tools: unknown[],
+): Promise<{ content: string; toolCalls: ToolCallReq[]; rawMessage: Record<string, unknown> }> {
+  const gen = p.gen ?? DEFAULT_GEN_PARAMS;
+  const base = (p.baseUrl || p.provider.baseUrl || '').replace(/\/+$/, '');
+  if (!base) throw new Error('ยังไม่ได้ตั้งค่า Base URL');
+  const body: Record<string, unknown> = {
+    model: p.model,
+    messages: p.messages,
+    tools,
+    tool_choice: 'auto',
+    temperature: Math.min(0.3, gen.temperature), // ต่ำเพื่อความแม่นยำในการเรียกเครื่องมือ
+    max_tokens: gen.maxTokens,
+  };
+  const res = await httpFetch(`${base}/chat/completions`, {
+    method: 'POST',
+    headers: { ...customHeaders(p.provider), 'Content-Type': 'application/json', Authorization: `Bearer ${p.key}` },
+    body: JSON.stringify(body),
+  }, 180000);
+  if (!res.ok) throw await errFromRes(res);
+  const j = await res.json();
+  const msg = (j.choices?.[0]?.message ?? {}) as Record<string, unknown>;
+  return {
+    content: typeof msg.content === 'string' ? msg.content : '',
+    toolCalls: (msg.tool_calls ?? []) as ToolCallReq[],
+    rawMessage: msg,
+  };
+}
+
 // ---------- GitHub ----------
 export async function ghGet(path: string, token?: string): Promise<any> {
   const res = await httpFetch(`https://api.github.com${path}`, {
@@ -601,7 +633,7 @@ export async function mcpInitialize(s: Pick<McpServerEntry, 'url' | 'headers'>):
         jsonrpc: '2.0',
         id: 1,
         method: 'initialize',
-        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'Haru AI', version: '5.0.0' } },
+        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'Haru AI', version: '5.1.0' } },
       }),
     }, 20000);
     if (!res.ok) return { ok: false, message: `HTTP ${res.status} — เซิร์ฟเวอร์ตอบกลับผิดพลาด` };

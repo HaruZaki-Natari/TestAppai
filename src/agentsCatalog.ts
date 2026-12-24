@@ -96,7 +96,7 @@ export const TOOL_SPECS: ToolSpec[] = [
   },
   {
     name: 'github_write_file',
-    description: 'Create or update a file in a GitHub repository (commit). Content is plain text.',
+    description: 'Create or update a file in a GitHub repository (commit). Content is plain text. Accepts "owner/repo" in the repo field; omit owner/repo if a repo is selected in the chat UI.',
     parameters: {
       type: 'object',
       properties: {
@@ -123,7 +123,7 @@ export const TOOL_SPECS: ToolSpec[] = [
   },
   {
     name: 'github_read_file',
-    description: 'Read the content of a file in a GitHub repository (requires GitHub connected).',
+    description: 'Read the content of a file in a GitHub repository. Accepts "owner/repo" in the repo field; omit owner/repo if a repo is selected in the chat UI.',
     parameters: {
       type: 'object',
       properties: {
@@ -135,7 +135,7 @@ export const TOOL_SPECS: ToolSpec[] = [
   },
   {
     name: 'github_list_files',
-    description: 'List files and folders at a path in a GitHub repository (empty path = repo root). Use this to explore project structure.',
+    description: 'List files and folders at a path in a GitHub repository (empty path = repo root). Use this to explore project structure. Accepts "owner/repo" in the repo field; omit owner/repo if a repo is selected in the chat UI.',
     parameters: {
       type: 'object',
       properties: {
