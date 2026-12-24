@@ -8,9 +8,46 @@ import * as api from '../api';
 export interface AgentCtx {
   githubToken?: string;
   githubBranch?: string; // branch เป้าหมายที่ผู้ใช้เลือกไว้ในแชท
+  githubRepo?: { owner: string; repo: string; branch: string }; // repo ที่ผู้ใช้เลือกจากชิปในแชท (ค่าเริ่มต้นของทุกเครื่องมือ GitHub)
   mcpServers: McpServerEntry[];
   notes: NoteItem[];
   upsertNote: (title: string, content: string) => void;
+}
+
+// ----- แปลง owner/repo ให้ถูกต้อง: รองรับ "owner/repo" ในช่องเดียว + ใช้ repo ที่เลือกในแชทเป็นค่าเริ่มต้น -----
+function resolveRepoTarget(args: Record<string, any>, ctx: AgentCtx): { owner: string; repo: string } | { error: string } {
+  let owner = String(args.owner ?? '').trim();
+  let repo = String(args.repo ?? '').trim();
+  if (repo.includes('/')) {
+    const parts = repo.split('/').filter(Boolean);
+    if (parts.length >= 2) { owner = parts[0]; repo = parts[1]; }
+  }
+  if (owner.includes('/')) {
+    const parts = owner.split('/').filter(Boolean);
+    if (parts.length >= 2 && !repo) { owner = parts[0]; repo = parts[1]; }
+    else if (parts.length >= 2) { owner = parts[0]; }
+  }
+  if ((!owner || !repo) && ctx.githubRepo) {
+    return { owner: ctx.githubRepo.owner, repo: ctx.githubRepo.repo };
+  }
+  if (!owner || !repo) {
+    return { error: 'ต้องระบุ owner และ repo ให้ครบ (เช่น owner="HaruZaki-Natari", repo="TestAppai") หรือให้ผู้ใช้เลือก repo จากชิป GitHub เหนือช่องพิมพ์ก่อน' };
+  }
+  return { owner, repo };
+}
+
+// แปลง error 404 เป็นข้อความภาษาคน + แนบรายชื่อ repo จริงให้โมเดลแก้ตัวเองได้
+async function ghFriendlyError(e: unknown, token?: string): Promise<string> {
+  const msg = (e as Error).message;
+  if (!/404|Not Found/i.test(msg)) return 'Tool error: ' + msg;
+  let hint = 'HTTP 404 — ไม่พบ repo/ไฟล์ที่ขอ (ชื่ออาจสะกดผิด หรือ repo ว่างเปล่ายังไม่มี commit แรก)';
+  if (token) {
+    try {
+      const repos = await api.ghRepos(token);
+      hint += ' · repo ที่มีจริงในบัญชีนี้: ' + repos.slice(0, 8).map((r: any) => r.full_name).join(', ') + ' — ใช้ชื่อจากรายการนี้เท่านั้น';
+    } catch { /* ข้าม */ }
+  }
+  return 'Tool error: ' + hint;
 }
 
 export interface AgentToolDef {
@@ -112,29 +149,49 @@ const EXECUTORS: Record<string, (args: Record<string, any>, ctx: AgentCtx) => Pr
   },
   github_write_file: async (args, ctx) => {
     if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
-    const r = await api.ghWriteFile(ctx.githubToken, String(args.owner), String(args.repo), String(args.path), String(args.content), args.message ? String(args.message) : undefined, args.branch ? String(args.branch) : ctx.githubBranch);
-    return `commit สำเร็จ: ${r.content?.html_url ?? args.path}`;
+    const tgt = resolveRepoTarget(args, ctx);
+    if ('error' in tgt) return 'Tool error: ' + tgt.error;
+    try {
+      const r = await api.ghWriteFile(ctx.githubToken, tgt.owner, tgt.repo, String(args.path), String(args.content), args.message ? String(args.message) : undefined, args.branch ? String(args.branch) : (ctx.githubRepo?.branch ?? ctx.githubBranch));
+      return `commit สำเร็จ: ${r.content?.html_url ?? args.path}`;
+    } catch (e) { return ghFriendlyError(e, ctx.githubToken); }
   },
   github_create_issue: async (args, ctx) => {
     if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
-    const r = await api.ghCreateIssue(ctx.githubToken, String(args.owner), String(args.repo), String(args.title), args.body ? String(args.body) : undefined);
-    return `สร้าง issue สำเร็จ: ${r.html_url}`;
+    const tgt = resolveRepoTarget(args, ctx);
+    if ('error' in tgt) return 'Tool error: ' + tgt.error;
+    try {
+      const r = await api.ghCreateIssue(ctx.githubToken, tgt.owner, tgt.repo, String(args.title), args.body ? String(args.body) : undefined);
+      return `สร้าง issue สำเร็จ: ${r.html_url}`;
+    } catch (e) { return ghFriendlyError(e, ctx.githubToken); }
   },
   github_read_file: async (args, ctx) => {
     if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
-    const r = await api.ghReadFile(ctx.githubToken, String(args.owner), String(args.repo), String(args.path));
-    return r.content.slice(0, 6000);
+    const tgt = resolveRepoTarget(args, ctx);
+    if ('error' in tgt) return 'Tool error: ' + tgt.error;
+    try {
+      const r = await api.ghReadFile(ctx.githubToken, tgt.owner, tgt.repo, String(args.path));
+      return r.content.slice(0, 6000);
+    } catch (e) { return ghFriendlyError(e, ctx.githubToken); }
   },
   github_list_files: async (args, ctx) => {
     if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
-    const r = await api.ghRepoContents(ctx.githubToken, String(args.owner), String(args.repo), String(args.path ?? ''));
-    if (Array.isArray(r)) return r.slice(0, 60).map((x: any) => `${x.type === 'dir' ? '[dir] ' : '[file]'} ${x.path}${x.size ? ' (' + x.size + ' B)' : ''}`).join('\n');
-    return `ไฟล์: ${r.path} (${r.size ?? '?'} ไบต์)`;
+    const tgt = resolveRepoTarget(args, ctx);
+    if ('error' in tgt) return 'Tool error: ' + tgt.error;
+    try {
+      const r = await api.ghRepoContents(ctx.githubToken, tgt.owner, tgt.repo, String(args.path ?? ''));
+      if (Array.isArray(r)) return r.slice(0, 60).map((x: any) => `${x.type === 'dir' ? '[dir] ' : '[file]'} ${x.path}${x.size ? ' (' + x.size + ' B)' : ''}`).join('\n') || '(โฟลเดอร์ว่าง)';
+      return `ไฟล์: ${r.path} (${r.size ?? '?'} ไบต์)`;
+    } catch (e) { return ghFriendlyError(e, ctx.githubToken); }
   },
   github_delete_file: async (args, ctx) => {
     if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
-    await api.ghDeleteFile(ctx.githubToken, String(args.owner), String(args.repo), String(args.path), args.message ? String(args.message) : undefined);
-    return `ลบไฟล์ ${args.path} ออกจาก ${args.owner}/${args.repo} แล้ว`;
+    const tgt = resolveRepoTarget(args, ctx);
+    if ('error' in tgt) return 'Tool error: ' + tgt.error;
+    try {
+      await api.ghDeleteFile(ctx.githubToken, tgt.owner, tgt.repo, String(args.path), args.message ? String(args.message) : undefined);
+      return `ลบไฟล์ ${args.path} ออกจาก ${tgt.owner}/${tgt.repo} แล้ว`;
+    } catch (e) { return ghFriendlyError(e, ctx.githubToken); }
   },
   mcp_list_tools: async (_args, ctx) => {
     if (!ctx.mcpServers.length) return 'ยังไม่ได้ตั้งค่า MCP server';

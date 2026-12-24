@@ -21,6 +21,7 @@ import { KEYLESS_PROVIDER } from '../providers';
 import { chatStream, fetchKeylessModels, ghBranches, ghRepos, pollinationsImageUrl, testProviderKey, type Grounding } from '../api';
 import CreateRepoModal from '../components/CreateRepoModal';
 import { runGeminiAgentLoop } from '../agent/geminiAgent';
+import { runOpenAIAgentLoop } from '../agent/openaiAgent';
 import { AGENT_TOOLS, executeToolByName, type AgentCtx } from '../agent/tools';
 import { hapticOk, hapticTap, listenOnce, shareAsImage, speakText, speechInputSupported, stopSpeak } from '../haruFeatures';
 import { ProviderMark } from '../components/icons';
@@ -565,23 +566,58 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     const agentCtx: AgentCtx = {
       githubToken: disabled.includes('github') ? undefined : st.pluginInstances.find((i) => i.defId === 'github')?.config.token || undefined,
       githubBranch: conv.githubRepo?.branch,
+      githubRepo: conv.githubRepo,
       mcpServers: disabled.includes('mcp') ? [] : st.mcpServers.filter((m) => m.enabled !== false),
       notes: st.notes,
       upsertNote: (title, content) => st.upsertNote({ title, content }),
     };
     const sysBase =
-      (conv.systemPrompt.trim() ? conv.systemPrompt.trim() + '\n\n' : '') +
-      (st.memories.length ? 'สิ่งที่ผู้ใช้ต้องการให้จำไว้:\n' + st.memories.map((m) => '- ' + m.text).join('\n') + '\n\n' : '') +
-      (def ? def.systemPrompt : 'You are a helpful hands-on agent with tools (function calling). Use tools whenever they help.') +
-      ' Answer in the user language (Thai if the user writes Thai) with neat, well-structured Markdown: short headings, bullet lists, and fenced code blocks. Be proactive and hands-on: inspect with your tools, verify every result, then finish with a clear summary of exactly what you did. Never claim you cannot do something that your tools can do.' +
+      (conv.systemPrompt.trim() ? conv.systemPrompt.trim() + '\n' : '') +
+      (st.memories.length ? 'สิ่งที่ผู้ใช้ต้องการให้จำไว้:\n' + st.memories.map((m) => '- ' + m.text).join('\n') + '\n' : '') +
+      (def ? def.systemPrompt : 'You are Haru, a fast hands-on agent with tools. Use tools whenever they help.') +
+      ' ตอบภาษาผู้ใช้ (ไทยถ้าพิมพ์ไทย) ด้วย Markdown เรียบร้อย: หัวข้อสั้น ลิสต์ โค้ดบล็อก ทำงานจริงด้วยเครื่องมือ ตรวจผลลัพธ์ทุกครั้ง แล้วสรุปสั้น ๆ ว่าทำอะไรไป ห้ามบอกว่าทำไม่ได้ถ้าเครื่องมือทำได้' +
       (conv.githubRepo && !disabled.includes('github')
-        ? `\\nGitHub repo เป้าหมายของแชทนี้ (ผู้ใช้เลือกไว้): ${conv.githubRepo.owner}/${conv.githubRepo.repo} branch ${conv.githubRepo.branch} — ใช้ repo/branch นี้เป็นหลักเสมอเมื่อทำสิ่งใดกับ GitHub`
+        ? `\nGitHub repo เป้าหมายของแชทนี้: ${conv.githubRepo.owner}/${conv.githubRepo.repo} branch ${conv.githubRepo.branch} — ใช้ repo/branch นี้เป็นหลักเสมอ`
         : '');
 
     // ----- ไม่มีคีย์ Gemini → ใช้โหมดสั่งเครื่องมือแบบข้อความกับผู้ให้บริการปัจจุบัน (ทุกเจ้าใช้ MCP/ปลั๊กอินได้) -----
     if (!gkey) {
       try {
         if (!provider) throw new Error(t('เลือกผู้ให้บริการก่อน', 'Select a provider first'));
+        const agentModel = conv.model.trim() || provider.models[0] || 'openai';
+        const keyVal = selectedKey ? getKeyValue(selectedKey.id) : '';
+        const historyForAgent = conv.messages.filter((m) => !m.error && m.content).slice(-12).map((m) => ({ role: m.role, content: m.content }));
+        const useNative = provider.kind === 'openai' && !provider.keyless;
+        if (useNative) {
+          // ----- Haru Agent 2.0: native function calling — เร็ว แม่นยำ ไม่เดาโปรโตคอลข้อความ -----
+          const r = await runOpenAIAgentLoop({
+            input: text,
+            history: historyForAgent,
+            provider,
+            key: keyVal,
+            baseUrl: selectedKey?.baseUrl,
+            model: agentModel,
+            system: sysBase,
+            maxSteps: Math.min(cfg.maxSteps || 8, 12),
+            toolNames,
+            ctx: agentCtx,
+            approve: askApprove,
+            autoApproveTools: autoApproveList,
+            signal: ctrl.signal,
+            onEvent: (e) => {
+              if (e.kind === 'answer') {
+                updateConvMessage(conv.id, aiId, { content: e.text, agentTrace: [...trace] });
+              } else {
+                trace.push({ kind: e.kind, text: e.text, toolName: e.toolName });
+                updateConvMessage(conv.id, aiId, { agentTrace: [...trace] });
+              }
+            },
+          });
+          if (r.stopped) updateConvMessage(conv.id, aiId, { content: t('หยุดการทำงานโดยผู้ใช้', 'Stopped by user'), agentTrace: [...trace] });
+          else updateConvMessage(conv.id, aiId, { content: r.answer.trim() || t('(ไม่มีข้อความตอบกลับ)', '(empty response)'), agentTrace: [...trace] });
+          if (r.answer.trim()) { bumpUsage(selectedKey?.id ?? 'free', r.answer.length); hapticOk(); if (autoSpeak) speakText(r.answer, lang === 'th' ? 'th-TH' : 'en-US'); }
+        } else {
+          // ----- โปรโตคอลข้อความ (ทางสำรองสำหรับโหมดไม่ใช้คีย์/Anthropic) -----
         const toolList = AGENT_TOOLS.filter((x) => toolNames.includes(x.name))
           .map((x) => `- ${x.name}: ${x.description}`).join('\n');
         const proto =
@@ -616,6 +652,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
         }
         updateConvMessage(conv.id, aiId, { content: answer.trim() || t('(ไม่มีข้อความตอบกลับ)', '(empty response)'), agentTrace: [...trace] });
         hapticOk();
+        }
       } catch (e) {
         const msg = (e as Error).message;
         updateConvMessage(conv.id, aiId, { content: msg, error: true, agentTrace: [...trace] });
