@@ -10,6 +10,7 @@ import { useVault, uid } from '../store';
 import { useT } from '../i18n';
 import { ghRepos, ghUser, runPluginAction, type ActionResult } from '../api';
 import { GITHUB_PLUGIN_ID, PLUGIN_CATEGORIES, PLUGIN_TEMPLATES, newEmptyPlugin } from '../builtinPlugins';
+import GitHubConnect from '../components/GitHubConnect';
 import { Glyph } from '../components/icons';
 import {
   Badge, Btn, Card, ConfirmBtn, CopyBtn, EmptyState, Field, Input, Modal,
@@ -465,6 +466,12 @@ function PluginRunner({ instanceId, def, onEdit }: { instanceId: string; def: Cu
                 className="font-mono"
               />
             </Field>
+          )}
+          {def.id === GITHUB_PLUGIN_ID && (
+            <GitHubConnect
+              token={instance.config.token ?? ''}
+              onToken={(tk) => updatePluginInstance(instance.id, { config: { ...instance.config, token: tk } })}
+            />
           )}
           <div className="space-y-2">
             {def.actions.map((a) => (

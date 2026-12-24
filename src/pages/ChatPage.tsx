@@ -26,7 +26,7 @@ import { AGENT_TOOLS, executeToolByName, type AgentCtx } from '../agent/tools';
 import { hapticOk, hapticTap, listenOnce, shareAsImage, speakText, speechInputSupported, stopSpeak } from '../haruFeatures';
 import { ProviderMark } from '../components/icons';
 import {
-  Btn, Card, Field, Input, Modal, Select, Spinner, TextArea,
+  Btn, Card, ConfirmBtn, Field, Input, Modal, Select, Spinner, TextArea,
   copyText, downloadFile, useToast, type PageId,
 } from '../components/ui';
 
@@ -443,12 +443,12 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
       const sysAuto =
         (conv.systemPrompt.trim() ? conv.systemPrompt.trim() + '\n' : '') +
         memorySystem().map((m) => m.content).join('\n') +
-        '\nYou are Haru. ตอบภาษาของผู้ใช้ด้วย Markdown เรียบร้อย กระชับ. คุณมีเครื่องมือที่เชื่อมต่อกับบัญชีผู้ใช้จริงและเรียกใช้ได้ทันที (GitHub ของผู้ใช้ โน้ต เครื่องคิดเลข ฯลฯ) — เมื่อผู้ใช้ขอสิ่งที่เครื่องมือทำได้ ให้เรียกเครื่องมือแล้วทำให้จริง อย่าตอบว่าทำไม่ได้. เมื่องานคือการสร้าง/แก้โค้ดหรือไฟล์ ให้ลงมือเขียนจริงด้วยเครื่องมือ github_write_file ทีละไฟล์จนงานเสร็จ ห้ามหยุดแค่อ่านไฟล์แล้วสรุปเฉย ๆ และห้ามตอบว่า "จะทำให้" — ให้ทำเลยจนจบงาน แล้วค่อยสรุป. งานเขียน/ลบ ระบบจะถามผู้ใช้เพื่ออนุญาตก่อนเสมอ (ยกเว้นผู้ใช้เปิด Auto-run ไว้). คุณสั่งรัน GitHub Actions จริงได้ (github_list_workflows / github_run_workflow) ดูผล build และขั้นที่พัง (github_list_runs / github_run_jobs) ดู artifact ของ build (github_list_artifacts) สร้าง branch (github_create_branch) สร้าง release (github_create_release) ค้น repo ตัวอย่าง (github_search_repos) และค้นข้อมูลจากเว็บ (web_search) — เมื่อผู้ใช้ขอให้ build APK หรือปล่อย release ให้ใช้เครื่องมือ github_* เหล่านี้ทำจริง อย่าบอกว่าทำไม่ได้ และห้ามสรุปว่า "ทำไม่ได้" จากรายการเครื่องมือของ MCP — เครื่องมือในตัวแอปทำได้ครบทุกอย่างนั้นอยู่แล้ว MCP เป็นแค่ส่วนเสริม ให้เลือก github_* ก่อนเสมอ. ถ้าไม่ต้องใช้เครื่องมือก็ตอบตามปกติได้เลย' +
+        '\nYou are Haru. ตอบภาษาของผู้ใช้ด้วย Markdown เรียบร้อย กระชับ. คุณมีเครื่องมือที่เชื่อมต่อกับบัญชีผู้ใช้จริงและเรียกใช้ได้ทันที (GitHub ของผู้ใช้ โน้ต เครื่องคิดเลข ฯลฯ) — เมื่อผู้ใช้ขอสิ่งที่เครื่องมือทำได้ ให้เรียกเครื่องมือแล้วทำให้จริง อย่าตอบว่าทำไม่ได้. เมื่องานคือการสร้าง/แก้โค้ดหรือไฟล์ ให้ลงมือเขียนจริงด้วยเครื่องมือ github_write_file ทีละไฟล์จนงานเสร็จ ห้ามหยุดแค่อ่านไฟล์แล้วสรุปเฉย ๆ และห้ามตอบว่า "จะทำให้" — ให้ทำเลยจนจบงาน แล้วค่อยสรุป. งานเขียน/ลบ ระบบจะถามผู้ใช้เพื่ออนุญาตก่อนเสมอ (ยกเว้นผู้ใช้เปิด Auto-run ไว้). คุณสั่งรัน GitHub Actions จริงได้ (github_list_workflows / github_run_workflow) ดูผล build และขั้นที่พัง (github_list_runs / github_run_jobs) ดู artifact ของ build (github_list_artifacts) สร้าง branch (github_create_branch) สร้าง release (github_create_release) ค้น repo ตัวอย่าง (github_search_repos) และค้นข้อมูลจากเว็บ (web_search) — เมื่อผู้ใช้ขอให้ build APK หรือปล่อย release ให้ใช้เครื่องมือ github_* เหล่านี้ทำจริง อย่าบอกว่าทำไม่ได้ และห้ามสรุปว่า "ทำไม่ได้" จากรายการเครื่องมือของ MCP — เครื่องมือในตัวแอปทำได้ครบทุกอย่างนั้นอยู่แล้ว MCP เป็นแค่ส่วนเสริม ให้เลือก github_* ก่อนเสมอ. กฎเหล็ก: ห้ามพูดว่า "เขียนแล้ว/สร้างแล้ว/ทำเสร็จแล้ว/อัปโหลดแล้ว" เด็ดขาด ถ้าในรอบนี้ยังไม่มีผลลัพธ์จากเครื่องมือจริงยืนยัน (เช่นคำว่า commit สำเร็จ) — ถ้ายังไม่ได้เรียกเครื่องมือเขียน ให้บอกตามจริงว่ายังไม่ได้ทำ แล้วเรียกเครื่องมือทำจริงเดี๋ยวนี้. ถ้าไม่ต้องใช้เครื่องมือก็ตอบตามปกติได้เลย' +
         (conv.githubRepo ? `\nGitHub repo เป้าหมายของแชทนี้: ${conv.githubRepo.owner}/${conv.githubRepo.repo} branch ${conv.githubRepo.branch} — ใช้ repo/branch นี้เป็นหลักเสมอ` : '');
       const histAuto = [...baseMessages, userMsg]
         .filter((m) => !m.error && m.content)
         .slice(-6)
-        .map((m) => ({ role: m.role, content: m.content }));
+        .map((m) => ({ role: m.role, content: m.content.slice(0, 800) })); // ตัดสั้นลง — context บวมทำให้โมเดล_FREE โง่ลงและชอบโม้
       const traceAuto: AgentTraceLine[] = [];
       const spdAuto: 'ask' | 'auto' = conv.agentSpeed ?? 'ask'; // ใช้สปีดเดียวกับโหมดเอเจนต์ — 'auto' = ลงมือเองไม่ต้องกดอนุญาตทีละครั้ง
       const ctrlAuto = new AbortController();
@@ -476,6 +476,8 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
       try {
         let ansAuto = '';
         let stoppedAuto = false;
+        const isWorkOrder = /เขียน|สร้าง|ทำ|ลงไป|ลงมือ|commit|push|build|release|อัปโหลด|deploy|แก้ไฟล์|เพิ่มไฟล์|write|create/i.test(text);
+        const hasWriteTools = toolNamesAuto.includes('github_write_file') || toolNamesAuto.includes('github_create_release') || toolNamesAuto.includes('github_run_workflow');
         if (useProvider.kind === 'gemini' && useKey) {
           const r = await runGeminiAgentLoop({
             input: userContent, key: useKey, model: fbModel.startsWith('gemini') ? fbModel : 'gemini-2.5-flash', baseUrl: useBase,
@@ -488,12 +490,21 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
             input: userContent, history: histAuto, provider: useProvider, key: useKey, baseUrl: useBase, model: fbModel,
             system: sysAuto, maxSteps: 10, toolNames: toolNamesAuto, ctx: ctxAuto,
             onEvent: onEvAuto, approve: askApprove, autoApproveTools: spdAuto === 'auto' ? toolNamesAuto : [], signal: ctrlAuto.signal,
+            forceWork: isWorkOrder && hasWriteTools,
           });
           ansAuto = r.answer; stoppedAuto = r.stopped;
         }
         abortRef.current = null;
+        // ----- กันโมเดล "โม้ว่าทำแล้ว": สั่งงานทำแต่ไม่มีหลักฐานจากเครื่องมือที่ทำสำเร็จจริง → เตือนชัด ๆ ท้ายคำตอบ -----
+        const didRealWork = traceAuto.some((l) =>
+          l.kind === 'tool_result' && /สำเร็จ|commit:|ถูก|200|created|updated/i.test(l.text) && !/^(Tool error|Error:)/i.test(l.text));
+        let contentAuto = stoppedAuto ? t('หยุดการทำงานโดยผู้ใช้', 'Stopped by user') : (ansAuto.trim() || t('ฮารุทำงานแล้วแต่โมเดลไม่ยอมสรุปเป็นข้อความ — ผลลัพธ์จากเครื่องมืออยู่ด้านบน กด Continue ให้ทำงานหรือสรุปต่อได้เลย', 'Haru ran the tools but the model returned no summary — results are above; press Continue to keep going'));
+        if (!stoppedAuto && isWorkOrder && !didRealWork) {
+          contentAuto += t('\n\n⚠️ คำเตือนจากระบบ: รอบนี้ไม่มีการเรียกเครื่องมือที่ทำสำเร็จจริง — อย่าเพิ่งเชื่อว่างานถูกเขียนลง GitHub แล้ว ให้เปิด "ลงมือเอง (Auto-run)" ในเมนูเชื่อมต่อใต้ช่องพิมพ์ แล้วสั่งใหม่ หรือไปที่หน้าปลั๊กอิน → GitHub → กด "ตรวจสิทธิ์ token" ว่าเขียนได้จริง',
+            '\n\n⚠️ System warning: no successful tool action happened this turn — do not trust that anything was written to GitHub. Turn on "Auto-run" in the Connections menu and ask again, or check your token can actually write in Plugins → GitHub → "Check token access".');
+        }
         updateConvMessage(conv.id, aiId, {
-          content: stoppedAuto ? t('หยุดการทำงานโดยผู้ใช้', 'Stopped by user') : (ansAuto.trim() || t('ฮารุทำงานแล้วแต่โมเดลไม่ยอมสรุปเป็นข้อความ — ผลลัพธ์จากเครื่องมืออยู่ด้านบน กด Continue ให้ทำงานหรือสรุปต่อได้เลย', 'Haru ran the tools but the model returned no summary — results are above; press Continue to keep going')),
+          content: contentAuto,
           agentTrace: [...traceAuto],
           ...(fallbackNote ? { fallbackNote } : {}),
         });
@@ -686,7 +697,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
       (conv.systemPrompt.trim() ? conv.systemPrompt.trim() + '\n' : '') +
       (st.memories.length ? 'สิ่งที่ผู้ใช้ต้องการให้จำไว้:\n' + st.memories.map((m) => '- ' + m.text).join('\n') + '\n' : '') +
       (def ? def.systemPrompt : 'You are Haru, a fast hands-on agent with tools. Use tools whenever they help.') +
-      ' ตอบภาษาผู้ใช้ (ไทยถ้าพิมพ์ไทย) ด้วย Markdown เรียบร้อย: หัวข้อสั้น ลิสต์ โค้ดบล็อก ทำงานจริงด้วยเครื่องมือ ตรวจผลลัพธ์ทุกครั้ง แล้วสรุปสั้น ๆ ว่าทำอะไรไป ห้ามบอกว่าทำไม่ได้ถ้าเครื่องมือทำได้ — คุณสั่งรัน GitHub Actions/ดูผล build/สร้าง branch/สร้าง release/ค้นเว็บได้จริงด้วยเครื่องมือ github_run_workflow, github_list_runs, github_run_jobs, github_create_branch, github_create_release, web_search' +
+      ' ตอบภาษาผู้ใช้ (ไทยถ้าพิมพ์ไทย) ด้วย Markdown เรียบร้อย: หัวข้อสั้น ลิสต์ โค้ดบล็อก ทำงานจริงด้วยเครื่องมือ ตรวจผลลัพธ์ทุกครั้ง แล้วสรุปสั้น ๆ ว่าทำอะไรไป ห้ามบอกว่าทำไม่ได้ถ้าเครื่องมือทำได้ — คุณสั่งรัน GitHub Actions/ดูผล build/สร้าง branch/สร้าง release/ค้นเว็บได้จริงด้วยเครื่องมือ github_run_workflow, github_list_runs, github_run_jobs, github_create_branch, github_create_release, web_search และกฎเหล็ก: ห้ามพูดว่าเขียน/สร้าง/ทำเสร็จแล้ว ถ้ายังไม่มีผลลัพธ์จากเครื่องมือจริงในรอบนี้ยืนยัน' +
       (conv.githubRepo && !disabled.includes('github')
         ? `\nGitHub repo เป้าหมายของแชทนี้: ${conv.githubRepo.owner}/${conv.githubRepo.repo} branch ${conv.githubRepo.branch} — ใช้ repo/branch นี้เป็นหลักเสมอ`
         : '');
@@ -715,6 +726,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
             approve: askApprove,
             autoApproveTools: autoApproveList,
             signal: ctrl.signal,
+            forceWork: /เขียน|สร้าง|ทำ|ลงไป|ลงมือ|commit|push|build|release|อัปโหลด|deploy|write|create/i.test(text) && toolNames.some((n) => n === 'github_write_file' || n === 'github_create_release'),
             onEvent: (e) => {
               if (e.kind === 'answer') {
                 if (trace[trace.length - 1]?.kind === 'live') trace.pop();
@@ -1593,6 +1605,9 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
             <button onClick={() => { setConnSheetOpen(false); go('mcp'); }} className="w-full mt-2.5 glass rounded-xl py-2.5 text-xs font-medium" style={{ color: 'var(--acc2)' }}>
               {t('จัดการการเชื่อมต่อทั้งหมด', 'Manage all connections')}
             </button>
+            <ConfirmBtn small className="w-full mt-2" onConfirm={() => { updateConversation(conv.id, { messages: [] }); setConnSheetOpen(false); toast(t('ล้างบริบทแชทนี้แล้ว — เริ่มใหม่ความจำสะอาด (repo และการตั้งค่ายังอยู่ครบ)', 'Chat context cleared — fresh start (repo & settings kept)'), 'success'); }}>
+              {t('เริ่มบริบทใหม่ (ล้างประวัติแชทนี้ — แก้โมเดลติดหล่ม/โม้ซ้ำ)', 'Fresh context (clear history — fixes stuck/repeating models)')}
+            </ConfirmBtn>
           </motion.div>
         </>
       )}

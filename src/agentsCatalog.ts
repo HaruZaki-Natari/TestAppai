@@ -96,7 +96,7 @@ export const TOOL_SPECS: ToolSpec[] = [
   },
   {
     name: 'github_write_file',
-    description: 'Create or update a file in a GitHub repository (commit). Content is plain text. Accepts "owner/repo" in the repo field; omit owner/repo if a repo is selected in the chat UI. Use this to actually create/update files whenever the user asks for code — write the real file content, do not just describe it.',
+    description: 'Create or update a file in a GitHub repository (commit). Content is plain text. Accepts "owner/repo" in the repo field; omit owner/repo if a repo is selected in the chat UI. Use this to actually create/update files whenever the user asks for code — write the real file content, do not just describe it. You MUST call this tool before claiming any file was written — never say a file is written without a successful call result as proof.',
     parameters: {
       type: 'object',
       properties: {
