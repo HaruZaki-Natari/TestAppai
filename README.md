@@ -2,7 +2,7 @@
 
 <img src="assets/splash.png" alt="Haru AI banner" width="100%" />
 
-# 🐰 Haru AI v4.5
+# 🐰 Haru AI v4.6
 
 **ผู้ช่วย AI ส่วนตัวครบวงจรบนมือถือ — แชท AI · ทีม AI หลายโมเดลคุยกันเอง · เอเจนต์ · คลังคีย์ · ปลั๊กอิน · MCP · สตูดิโอภาพ · GitHub Studio**
 *All-in-one personal AI assistant for Android — AI chat · multi-model AI teams · agents · key vault · plugins · MCP · image studio · GitHub studio*
@@ -24,6 +24,7 @@
 - **หลายบทสนทนาไม่จำกัด** — จัดการได้ครบในลิ้นชัก: **กดค้างหรือปุ่ม 3 จุด** → เปลี่ยนชื่อ / ปักหมุดไว้บนสุด / เลือกหลายอันแล้วลบรวด / ส่งออกเป็นไฟล์ Markdown / ลบ (มีระบบยืนยันกันพลาด) พร้อม**ช่องค้นหาบทสนทนา** (ค้นจากชื่อและเนื้อหา) และแสดงวันที่/จำนวนข้อความใต้ชื่อ
 - **เลือกโมเดลง่าย ๆ** — ปุ่ม **Model ▾** ข้างล่างช่องพิมพ์ รวมทุกคีย์ที่ใส่ไว้ทั้งหมด + โหมดฟรีไม่ใช้คีย์ (Pollinations) พร้อมปุ่มดึงรายชื่อโมเดลอัตโนมัติและแคชไว้ในเครื่อง
 - **เมนูแนบไฟล์แบบ bottom sheet** — ถ่ายรูปจากกล้อง / รูปภาพ (ย่อรูปใหญ่อัตโนมัติก่อนส่ง ประหยัดเน็ต) / เอกสาร-ไฟล์ข้อความ (txt, md, โค้ด, PDF สำหรับ Gemini) / ไฟล์อะไรก็ได้
+- **ล็อกอิน Google แบบเลือกบัญชีจากเครื่องจริง** — กดปุ่มเดียว เด้งหน้าต่าง "เลือกบัญชี" ของ Android พร้อมบัญชี Google ทั้งหมดที่อยู่ในเครื่อง แตะเลือกได้ทันที ไม่ต้องพิมพ์ชื่อ/อีเมลเอง ถ้าเคยใช้แล้วเข้าเลย ครั้งแรกให้ตั้งชื่อที่จะให้ฮารุเรียก (อยากพิมพ์เองก็ยังได้)
 - **ปุ่มคัดลอกข้อความของตัวเอง** — ทุกข้อความที่คุณพิมพ์มีปุ่มกดคัดลอกเล็ก ๆ ติดไว้ (มองเห็นตลอด กดง่ายบนมือถือ) เอาไปวางแชทอื่นได้ทันที
 - **ข้อความ/โค้ดยาว ๆ พับเป็นชิป "Text"** อัตโนมัติ — แตะเพื่อขยาย ทำให้แชทไม่โหลดนานไม่แล็ก
 - **โชว์ความเร็ว tok/s** ท้ายทุกคำตอบ, **จุด "ฮารุกำลังคิด..."** ระหว่างรอ, ปุ่มส่งอีกครั้งเมื่อเน็ตหลุดกลางคัน, ตัดบริบทเก่าอัตโนมัติในแชทยาว ๆ
@@ -105,6 +106,7 @@
 - **Long messages/code auto-collapse into a "Text" chip** — tap to expand, keeping chats fast and lag-free
 - **tok/s speed readout** on every answer, cute "Haru is thinking..." dots, retry button when the network drops mid-answer, automatic trimming of old context in long chats
 - **Full run settings**: system instructions, temperature, top-p, max tokens, stop sequences, structured JSON output, thinking level, **Google Search grounding with clickable sources**, safety presets, auto text-to-speech
+- **Real device Google account picker** — one tap opens Android's native "Choose account" dialog listing every Google account on the device; returning users sign straight in, first-timers set a display name (manual typing still available as fallback)
 - **Full Markdown rendering** — AI answers are beautifully typeset like the flagship apps: bold headings, bulleted lists, inline-code chips, tables, blockquotes, clickable links (normal chat and AI Team rooms)
 - **AI Studio-grade syntax-highlighted code blocks** — colored keywords/strings/comments (JS, TS, Python, Go, Rust, SQL…), header bar with language badge + line count + copy/download/collapse, plus built-in HTML preview
 - **Gemini now streams token-by-token** like AI Studio (previously arrived in one lump) — feels dramatically faster

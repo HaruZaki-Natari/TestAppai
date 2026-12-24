@@ -1,11 +1,14 @@
-// ===== AccountSheet — บัญชี Haru AI: ล็อกอินด้วย Google (โปรไฟล์ในเครื่อง) + แสดงโปรไฟล์บัญชี =====
+// ===== AccountSheet — บัญชี Haru AI v4.6: เลือกบัญชี Google จากเครื่องจริง (native account picker) =====
+// กดปุ่มเดียว → ไดอะล็อก "เลือกบัญชี" ของ Android เด้งบัญชี Google ทั้งหมดในเครื่องให้กดเลือก
+// ถ้าเคยสร้างโปรไฟล์ไว้แล้ว → เข้าเลย / ถ้าไม่เคย → ให้ตั้งชื่อที่จะให้ฮารุเรียก แล้วเริ่มใช้ได้ทันที
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { LogOut, CloudUpload, Download, UserCircle2 } from 'lucide-react';
+import { ChevronLeft, CloudUpload, Download, LogOut, Smartphone, UserCircle2 } from 'lucide-react';
 import { useVault } from '../store';
 import { useT } from '../i18n';
 import { Btn, Field, Input, downloadFile, useToast, type PageId } from './ui';
-import { hapticOk } from '../haruFeatures';
+import { hapticOk, hapticTap } from '../haruFeatures';
+import { pickDeviceGoogleAccount } from '../haruAccount';
 
 // โลโก้ Google G (SVG มาตรฐาน ไม่ใช้อิโมจิ)
 export function GoogleG({ size = 18 }: { size?: number }) {
@@ -19,22 +22,58 @@ export function GoogleG({ size = 18 }: { size?: number }) {
   );
 }
 
+// เดาชื่อจากอีเมล เช่น thanwakhasunthr81@gmail.com → Thanwakhasunthr81
+function suggestName(email: string) {
+  const base = email.split('@')[0].replace(/[._-]+/g, ' ').trim();
+  return base ? base.charAt(0).toUpperCase() + base.slice(1) : '';
+}
+
 export default function AccountSheet({ onClose, go }: { onClose: () => void; go: (p: PageId) => void }) {
   const t = useT();
   const toast = useToast();
   const settings = useVault((s) => s.settings);
   const setSettings = useVault((s) => s.setSettings);
+  const [view, setView] = useState<'choose' | 'setname' | 'manual'>('choose');
+  const [pickedEmail, setPickedEmail] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [picking, setPicking] = useState(false);
   const loggedIn = !!settings.profileName;
 
-  const login = () => {
-    if (!name.trim() || !email.trim()) { toast(t('กรอกชื่อและอีเมล Google ให้ครบ', 'Enter your name and Google email'), 'error'); return; }
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) { toast(t('รูปแบบอีเมลไม่ถูกต้อง', 'Invalid email format'), 'error'); return; }
+  // ----- เลือกบัญชี Google จากเครื่องจริง (เด้งบัญชีทั้งหมดที่มีในเครื่อง) -----
+  const pickFromDevice = async () => {
+    if (picking) return;
+    setPicking(true);
+    hapticTap();
+    try {
+      const picked = await pickDeviceGoogleAccount();
+      if (!picked) {
+        toast(t('ยกเลิกการเลือกบัญชี', 'Account selection cancelled'), 'info');
+      } else if (settings.profileEmail && settings.profileEmail.toLowerCase() === picked.toLowerCase() && settings.profileName) {
+        // เคยสร้างโปรไฟล์ไว้แล้วด้วยอีเมลนี้ → เข้าสู่ระบบเลย
+        hapticOk();
+        toast(t('ยินดีต้อนรับกลับ!', 'Welcome back!'));
+      } else {
+        // ครั้งแรกของบัญชีนี้ → ให้ตั้งชื่อที่อยากให้ฮารุเรียก
+        setPickedEmail(picked);
+        setName(suggestName(picked));
+        setView('setname');
+      }
+    } catch (e) {
+      toast((e as Error).message, 'error');
+      setView('manual'); // เปิดในเบราว์เซอร์/เครื่องที่ไม่มีบัญชี → พิมพ์เองแทน
+    }
+    setPicking(false);
+  };
+
+  // ----- ยืนยันชื่อ (ทั้งจากบัญชีที่เลือกและจากพิมพ์เอง) -----
+  const finishLogin = (mail: string) => {
+    if (!name.trim()) { toast(t('ตั้งชื่อที่จะให้ฮารุเรียกก่อนนะ', 'Set a name for Haru to call you'), 'error'); return; }
+    if (!/^\S+@\S+\.\S+$/.test(mail.trim())) { toast(t('รูปแบบอีเมลไม่ถูกต้อง', 'Invalid email format'), 'error'); return; }
     hapticOk();
-    setSettings({ profileName: name.trim(), profileEmail: email.trim(), userEmail: email.trim() });
+    setSettings({ profileName: name.trim(), profileEmail: mail.trim(), userEmail: mail.trim() });
     toast(t('ยินดีต้อนรับ! ล็อกอินเรียบร้อย', 'Welcome! Signed in successfully'));
-    onClose();
+    setView('choose');
   };
 
   const initial = (settings.profileName || '?').slice(0, 2);
@@ -49,33 +88,96 @@ export default function AccountSheet({ onClose, go }: { onClose: () => void; go:
       >
         <div className="sheet-grab" />
         {!loggedIn ? (
-          <div className="space-y-4">
-            <div className="text-center pt-1">
-              <div className="w-14 h-14 rounded-2xl glass flex items-center justify-center mx-auto mb-2.5">
-                <GoogleG size={30} />
+          view === 'choose' ? (
+            /* ----- หน้าแรก: ปุ่มเลือกบัญชีจากเครื่อง ----- */
+            <div className="space-y-4">
+              <div className="text-center pt-1">
+                <div className="w-14 h-14 rounded-2xl glass flex items-center justify-center mx-auto mb-2.5">
+                  <GoogleG size={30} />
+                </div>
+                <div className="font-bold text-base">{t('เข้าสู่ระบบด้วย Google', 'Sign in with Google')}</div>
+                <div className="text-[11px] mt-1" style={{ color: 'var(--text2)' }}>
+                  {t('เลือกจากบัญชี Google ที่มีอยู่ในเครื่องได้เลย — ไม่ต้องพิมพ์อะไร', 'Pick from the Google accounts already on this device — no typing needed')}
+                </div>
               </div>
-              <div className="font-bold text-base">{t('เข้าสู่ระบบด้วย Google', 'Sign in with Google')}</div>
-              <div className="text-[11px] mt-1" style={{ color: 'var(--text2)' }}>
-                {t('สร้างโปรไฟล์บัญชีของคุณ — แสดงชื่อและอีเมลในแอป', 'Create your account profile — shown across the app')}
+              <button
+                onClick={pickFromDevice}
+                disabled={picking}
+                className="w-full rounded-2xl py-3.5 text-sm font-semibold flex items-center justify-center gap-2.5 transition active:scale-[.98]"
+                style={{ background: '#fff', color: '#1f2937', border: '1px solid var(--border)', opacity: picking ? 0.6 : 1 }}
+              >
+                <GoogleG size={20} />
+                {picking ? t('กำลังเปิดรายชื่อบัญชี...', 'Opening account list...') : t('เลือกบัญชี Google จากเครื่อง', 'Choose a Google account on this device')}
+              </button>
+              <div className="flex items-center gap-2 text-[10px]" style={{ color: 'var(--text2)' }}>
+                <div className="flex-1 h-px" style={{ background: 'var(--border)' }} />
+                {t('หรือ', 'or')}
+                <div className="flex-1 h-px" style={{ background: 'var(--border)' }} />
+              </div>
+              <Btn variant="ghost" onClick={() => setView('manual')} className="w-full">
+                {t('พิมพ์ชื่อและอีเมลเอง', 'Type name & email manually')}
+              </Btn>
+              <div className="rounded-xl px-3 py-2.5 text-[10px] leading-relaxed" style={{ background: 'color-mix(in srgb, var(--ok) 10%, transparent)', color: 'var(--text2)' }}>
+                {t(
+                  'เมื่อกดปุ่ม ระบบจะเด้งหน้าต่าง "เลือกบัญชี" ของ Android พร้อมบัญชี Google ทั้งหมดที่ล็อกอินอยู่ในเครื่อง — แตะอันที่ต้องการได้ทันที ถ้าเคยใช้แล้วจะเข้าเลย ครั้งแรกจะให้ตั้งชื่อที่จะให้ฮารุเรียก',
+                  'The native Android "Choose account" dialog lists every Google account signed in on this device — just tap one. Returning users go straight in; first-timers pick a display name for Haru.',
+                )}
               </div>
             </div>
-            <Field label={t('ชื่อที่แสดง', 'Display name')}>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('ชื่อของคุณ', 'Your name')} />
-            </Field>
-            <Field label={t('อีเมล Google', 'Google email')}>
-              <Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@gmail.com" type="email" />
-            </Field>
-            <Btn onClick={login} className="w-full">
-              <GoogleG size={16} /> {t('เข้าสู่ระบบ', 'Sign in')}
-            </Btn>
-            <div className="rounded-xl px-3 py-2.5 text-[10px] leading-relaxed" style={{ background: 'color-mix(in srgb, var(--warn) 10%, transparent)', color: 'var(--text2)' }}>
-              {t(
-                'หมายเหตุ: โปรไฟล์นี้เก็บในเครื่องของคุณ ใช้แสดงตัวตนและเตรียมระบบซิงก์ — การยืนยันตัวตน Google เต็มรูปแบบ (ดึงรูปโปรไฟล์/ซิงก์ Drive) ต้องตั้งค่า OAuth Client ID ในตั้งค่า ซึ่งฮารุเตรียมช่องไว้ให้แล้ว',
-                'Note: this profile is stored on your device for identity display and future sync — full Google authentication (avatar fetch/Drive sync) needs an OAuth Client ID in Settings, already prepared for you.',
-              )}
+          ) : view === 'setname' ? (
+            /* ----- ครั้งแรกของบัญชีนี้: ตั้งชื่อ ----- */
+            <div className="space-y-4">
+              <div className="text-center pt-1">
+                <div className="w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-2.5 btn-grad text-white text-xl font-bold">
+                  {(name || '?').slice(0, 2)}
+                </div>
+                <div className="font-bold text-base">{t('ยินดีที่ได้รู้จัก!', 'Nice to meet you!')}</div>
+                <div className="text-[11px] mt-1" style={{ color: 'var(--text2)' }}>
+                  {t('ครั้งแรกของบัญชีนี้ — ตั้งชื่อที่อยากให้ฮารุเรียกได้เลย', 'First time with this account — choose what Haru should call you')}
+                </div>
+              </div>
+              <div className="glass rounded-xl px-3 py-2.5 flex items-center gap-2.5">
+                <GoogleG size={16} />
+                <span className="text-xs font-mono truncate">{pickedEmail}</span>
+              </div>
+              <Field label={t('ชื่อที่อยากให้ฮารุเรียก', 'What should Haru call you?')}>
+                <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('ชื่อของคุณ', 'Your name')} />
+              </Field>
+              <Btn onClick={() => finishLogin(pickedEmail)} className="w-full">
+                {t('เริ่มใช้เลย', "Let's go")}
+              </Btn>
+              <button onClick={() => setView('choose')} className="w-full text-[11px] flex items-center justify-center gap-1 py-1" style={{ color: 'var(--text2)' }}>
+                <ChevronLeft size={12} /> {t('เลือกบัญชีอื่น', 'Pick another account')}
+              </button>
             </div>
-          </div>
+          ) : (
+            /* ----- พิมพ์เอง (สำรอง) ----- */
+            <div className="space-y-4">
+              <div className="text-center pt-1">
+                <div className="w-14 h-14 rounded-2xl glass flex items-center justify-center mx-auto mb-2.5">
+                  <GoogleG size={30} />
+                </div>
+                <div className="font-bold text-base">{t('กรอกโปรไฟล์เอง', 'Enter profile manually')}</div>
+                <div className="text-[11px] mt-1" style={{ color: 'var(--text2)' }}>
+                  {t('ใช้เมื่อเปิดจากเบราว์เซอร์หรือเครื่องที่ไม่มีบัญชี Google', 'For browsers or devices without Google accounts')}
+                </div>
+              </div>
+              <Field label={t('ชื่อที่แสดง', 'Display name')}>
+                <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('ชื่อของคุณ', 'Your name')} />
+              </Field>
+              <Field label={t('อีเมล Google', 'Google email')}>
+                <Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@gmail.com" type="email" />
+              </Field>
+              <Btn onClick={() => finishLogin(email)} className="w-full">
+                <GoogleG size={16} /> {t('เข้าสู่ระบบ', 'Sign in')}
+              </Btn>
+              <button onClick={() => setView('choose')} className="w-full text-[11px] flex items-center justify-center gap-1 py-1" style={{ color: 'var(--text2)' }}>
+                <ChevronLeft size={12} /> {t('กลับไปเลือกบัญชีจากเครื่อง', 'Back to device account picker')}
+              </button>
+            </div>
+          )
         ) : (
+          /* ----- โปรไฟล์ (ล็อกอินแล้ว) ----- */
           <div className="space-y-4">
             <div className="text-center pt-1">
               <div className="w-16 h-16 rounded-full btn-grad flex items-center justify-center mx-auto mb-2 text-white text-xl font-bold">
@@ -84,7 +186,7 @@ export default function AccountSheet({ onClose, go }: { onClose: () => void; go:
               <div className="font-bold text-base">{settings.profileName}</div>
               <div className="text-[11px]" style={{ color: 'var(--text2)' }}>{settings.profileEmail}</div>
               <div className="inline-flex items-center gap-1.5 mt-2 text-[10px] px-2.5 py-1 rounded-full" style={{ background: 'color-mix(in srgb, var(--ok) 12%, transparent)', color: 'var(--ok)' }}>
-                <UserCircle2 size={11} /> {t('ล็อกอินแล้ว · โปรไฟล์ในเครื่อง', 'Signed in · on-device profile')}
+                <UserCircle2 size={11} /> {t('ล็อกอินแล้ว · บัญชีจากเครื่อง', 'Signed in · device account')}
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -108,7 +210,7 @@ export default function AccountSheet({ onClose, go }: { onClose: () => void; go:
               </button>
             </div>
             <button
-              onClick={() => { setSettings({ profileName: '', profileEmail: '', userEmail: '' }); toast(t('ออกจากระบบแล้ว', 'Signed out')); }}
+              onClick={() => { setSettings({ profileName: '', profileEmail: '', userEmail: '' }); setView('choose'); toast(t('ออกจากระบบแล้ว', 'Signed out')); }}
               className="w-full rounded-xl py-2.5 text-xs font-medium flex items-center justify-center gap-1.5"
               style={{ color: 'var(--err)', border: '1px solid var(--border)' }}
             >
