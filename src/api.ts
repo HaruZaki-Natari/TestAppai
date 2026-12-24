@@ -595,6 +595,8 @@ export const ghListRuns = (token: string, owner: string, repo: string) =>
   ghGet(`/repos/${owner}/${repo}/actions/runs?per_page=6`, token);
 export const ghRunJobs = (token: string, owner: string, repo: string, runId: string) =>
   ghGet(`/repos/${owner}/${repo}/actions/runs/${runId}/jobs?per_page=10`, token);
+export const ghListArtifacts = (token: string, owner: string, repo: string) =>
+  ghGet(`/repos/${owner}/${repo}/actions/artifacts?per_page=8`, token);
 export const ghCreateRelease = (token: string, owner: string, repo: string, tag: string, name: string, body?: string) =>
   ghSend('POST', `/repos/${owner}/${repo}/releases`, token, { tag_name: tag, name, body });
 export async function ghCreateBranch(token: string, owner: string, repo: string, branch: string, fromBranch?: string): Promise<any> {
@@ -740,7 +742,7 @@ export async function mcpInitialize(s: Pick<McpServerEntry, 'url' | 'headers'>):
         jsonrpc: '2.0',
         id: 1,
         method: 'initialize',
-        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'Haru AI', version: '5.5.0' } },
+        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'Haru AI', version: '5.5.1' } },
       }),
     }, 20000);
     if (!res.ok) return { ok: false, message: `HTTP ${res.status} — เซิร์ฟเวอร์ตอบกลับผิดพลาด` };
