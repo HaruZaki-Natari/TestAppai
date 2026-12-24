@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowLeft, Ban, CheckCircle2, ChevronRight, Download, ExternalLink, Hand,
-  Network, Pencil, Plus, RefreshCw, Trash2, Unplug, Upload, Wrench, Zap,
+  Network, Pencil, Plus, RefreshCw, Search, Trash2, Unplug, Upload, Wrench, Zap,
 } from 'lucide-react';
 import type { McpServerEntry, McpToolPermission } from '../types';
 import { useVault } from '../store';
@@ -38,6 +38,7 @@ export default function McpPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [q, setQ] = useState('');
   const sessionRef = useRef<Record<string, string>>({});
 
   const selected = servers.find((s) => s.id === selectedId) ?? null;
@@ -277,13 +278,20 @@ export default function McpPage() {
       {/* พร้อมเชื่อมต่อ — แบบ Claude: กดต่อได้เลย ระบบเพิ่ม+บันทึกให้เอง */}
       <div>
         <SectionTitle>{t('พร้อมเชื่อมต่อ — กดต่อได้เลย', 'Ready to connect — one tap')}</SectionTitle>
+        <div className="relative mb-2">
+          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--text2)' }} />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('ค้นหา MCP server...', 'Search MCP servers...')} className="pl-10" />
+        </div>
         {servers.length === 0 && (
           <p className="text-xs mb-3" style={{ color: 'var(--text2)' }}>
             {t('เลือกเซิร์ฟเวอร์ด้านล่าง ระบบจะเพิ่ม ทดสอบ ดึงรายการเครื่องมือ และบันทึกให้อัตโนมัติ', 'Pick a server below — the app adds it, tests it, fetches its tools and saves everything automatically')}
           </p>
         )}
         <div className="grid sm:grid-cols-2 gap-3">
-          {MCP_READY.map((tpl) => {
+          {MCP_READY.filter((tpl) => {
+            const qq = q.trim().toLowerCase();
+            return !qq || tpl.name.toLowerCase().includes(qq) || t(tpl.desc.th, tpl.desc.en).toLowerCase().includes(qq);
+          }).map((tpl) => {
             const added = servers.some((s) => s.url === tpl.url);
             return (
               <Card key={tpl.id} className="p-4 flex flex-col gap-2.5">

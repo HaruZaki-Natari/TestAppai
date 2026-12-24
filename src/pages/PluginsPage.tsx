@@ -127,9 +127,18 @@ export default function PluginsPage() {
           {/* Featured */}
           {cat === 'ทั้งหมด' && !q && (
             <Card className="overflow-hidden">
-              <div className="relative h-28 sm:h-36">
-                <img src="./img/marketplace-featured.png" alt="" className="w-full h-full object-cover" />
-                <div className="absolute top-3 left-3"><Badge kind="ok">Featured</Badge></div>
+              <div className="relative h-32 sm:h-40 flex items-center justify-center gap-3 overflow-hidden" style={{ background: 'linear-gradient(135deg, #10131f, #171b2e 55%, #10131f)' }}>
+                <div className="absolute top-3 left-3 z-10"><Badge kind="ok">Featured</Badge></div>
+                {[featured, ...PLUGIN_TEMPLATES.filter((p) => !p.featured).slice(0, 5)].map((tpl, i) => (
+                  <motion.div
+                    key={tpl.id}
+                    animate={{ y: [0, i % 2 === 0 ? -6 : 6, 0] }}
+                    transition={{ duration: 3 + i * 0.4, repeat: Infinity, ease: 'easeInOut' }}
+                    className={i === 2 ? 'scale-110 z-10' : i === 0 || i === 5 ? 'hidden sm:block opacity-80' : 'opacity-90'}
+                  >
+                    <Glyph name={tpl.icon ?? 'blocks'} size={i === 2 ? 58 : 44} gradient={`linear-gradient(135deg, ${tpl.color}55, ${tpl.color}22)`} />
+                  </motion.div>
+                ))}
               </div>
               <div className="p-4 flex items-center gap-3 flex-wrap">
                 <Glyph name={featured.icon ?? 'blocks'} size={46} gradient="linear-gradient(135deg,#e2e8f044,#e2e8f018)" />
@@ -149,10 +158,50 @@ export default function PluginsPage() {
             </Card>
           )}
 
-          {/* กริดปลั๊กอิน */}
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {marketList.map(tplCard)}
-          </div>
+          {/* รายการแบ่งหมวด สไตล์ Antigravity: ไอคอนสี + ปุ่ม + */}
+          {(() => {
+            const groups = new Map<string, typeof marketList>();
+            for (const tpl of marketList) {
+              const key = tpl.category ?? 'อื่น ๆ';
+              if (!groups.has(key)) groups.set(key, []);
+              groups.get(key)!.push(tpl);
+            }
+            return [...groups.entries()].map(([catName, tpls]) => (
+              <div key={catName}>
+                <div className="mb-2">
+                  <div className="text-base font-bold">{catName}</div>
+                </div>
+                <div className="space-y-1">
+                  {tpls.map((tpl) => {
+                    const installed = pluginInstances.some((i) => i.defId === tpl.id);
+                    return (
+                      <div key={tpl.id} className="flex items-center gap-3 px-2 py-2.5 rounded-2xl hover:bg-white/[0.03] transition">
+                        <Glyph name={tpl.icon ?? 'plug'} gradient={`linear-gradient(135deg, ${tpl.color}44, ${tpl.color}18)`} size={40} />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-semibold truncate">{tpl.name}</div>
+                          <div className="text-[11px] truncate" style={{ color: 'var(--text2)' }}>{tpl.description}</div>
+                        </div>
+                        {tpl.needsOAuthNote && tpl.docsUrl && (
+                          <a href={tpl.docsUrl} target="_blank" rel="noreferrer" className="text-[10px] underline shrink-0" style={{ color: 'var(--warn)' }}>{t('ขอ token', 'Get token')}</a>
+                        )}
+                        <button
+                          onClick={() => !installed && installTemplate(tpl)}
+                          disabled={installed}
+                          className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition"
+                          style={installed
+                            ? { color: 'var(--ok)', border: '1px solid var(--border)' }
+                            : { background: 'color-mix(in srgb, var(--acc1) 16%, transparent)', color: 'var(--acc1)' }}
+                          title={installed ? t('ติดตั้งแล้ว', 'Installed') : t('ติดตั้ง', 'Install')}
+                        >
+                          {installed ? <span className="text-xs">✓</span> : <Plus size={16} />}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ));
+          })()}
           {marketList.length === 0 && (
             <Card><EmptyState emoji="" title={t('ไม่พบปลั๊กอินที่ค้นหา', 'No matching plugins')} /></Card>
           )}

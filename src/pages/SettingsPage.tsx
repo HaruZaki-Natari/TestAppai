@@ -1,6 +1,6 @@
 // ===== หน้าตั้งค่า: ธีม, ภาษา, PIN, สำรองข้อมูล =====
 import { useRef, useState } from 'react';
-import { Bot, Download, Github, Info, Lock, Moon, Palette, Save, ShieldCheck, Sun, Trash2, TriangleAlert, Unlock, Upload, Brain, RefreshCw, Fingerprint, BarChart3, CloudDownload, Plus, X } from 'lucide-react';
+import { Bot, Download, Github, Info, Lock, Moon, Palette, Save, ShieldCheck, Sun, Trash2, TriangleAlert, Unlock, Upload, Brain, RefreshCw, Fingerprint, BarChart3, CloudDownload, Plus, X, UserCircle2, CloudUpload, Sparkles } from 'lucide-react';
 import { useVault, providerById } from '../store';
 import type { ThinkingLevel } from '../types';
 import { useT } from '../i18n';
@@ -10,6 +10,7 @@ import { checkForUpdate, openExternal } from '../haruFeatures';
 import {
   Btn, Card, ConfirmBtn, Field, Input, Modal, SectionTitle, Select, downloadFile, useToast,
 } from '../components/ui';
+import ThemePicker from '../components/ThemePicker';
 
 export default function SettingsPage() {
   const t = useT();
@@ -36,6 +37,7 @@ export default function SettingsPage() {
   const [memInput, setMemInput] = useState('');
   const [updateInfo, setUpdateInfo] = useState<{ checked: boolean; available: boolean; url: string; updatedAt: number } | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const importBackupRef = useRef<HTMLInputElement>(null);
   const geminiKeys = allKeys.filter((k) => providerById(k.providerId, customProviders)?.kind === 'gemini');
 
   const [pinModal, setPinModal] = useState<'set' | 'remove' | null>(null);
@@ -118,19 +120,77 @@ export default function SettingsPage() {
             </div>
           </Field>
         </div>
-        <Field label={t('สีประจำแอป', 'Accent color')}>
-          <div className="flex gap-2">
-            {Object.entries(ACCENTS).map(([id, a]) => (
-              <button
-                key={id}
-                onClick={() => setSettings({ accent: id })}
-                className={`w-10 h-10 rounded-xl transition ${settings.accent === id ? 'ring-2 ring-offset-2 ring-[var(--text2)]' : ''}`}
-                style={{ background: `linear-gradient(135deg, ${a.a}, ${a.b})` }}
-                title={a.label}
-              />
-            ))}
+        <div className="pt-1">
+          <ThemePicker embedded />
+        </div>
+      </Card>
+
+      {/* ===== บัญชี & สำรองข้อมูล ===== */}
+      <Card className="p-5 space-y-3">
+        <div className="font-semibold text-sm flex items-center gap-2"><UserCircle2 size={15} style={{ color: 'var(--acc2)' }} /> {t('บัญชี & สำรองข้อมูล', 'Account & backup')}</div>
+        <div className="rounded-xl px-3 py-2.5 text-xs" style={{ background: 'color-mix(in srgb, var(--warn) 10%, transparent)', border: '1px solid var(--border)' }}>
+          <b>{t('สถานะ: ผู้ใช้ทั่วไป (ไม่ล็อกอิน)', 'Status: Guest (not signed in)')}</b>
+          <div className="mt-1" style={{ color: 'var(--text2)' }}>
+            {t('ข้อมูลทั้งหมดอยู่ในเครื่องนี้เท่านั้น — ถ้าลบแอปข้อมูลจะหายหมด แนะนำกด "สำรองข้อมูล" เก็บไฟล์ไว้เสมอ', 'All data lives only on this device — deleting the app wipes everything. Keep a backup file!')}
           </div>
-        </Field>
+        </div>
+        <div className="flex gap-2 flex-wrap">
+          <Btn small onClick={() => {
+            try {
+              const st = useVault.getState();
+              const data = JSON.stringify({
+                v: 4, exportedAt: Date.now(),
+                keys: st.keys.map((k) => ({ ...k, key: undefined })), // ไม่ส่งคีย์ดิบออกไฟล์ (เข้ารหัสไว้ถ้ามี PIN)
+                conversations: st.conversations, memories: st.memories, agents: st.agents,
+                customProviders: st.customProviders, customPlugins: st.customPlugins,
+                pluginInstances: st.pluginInstances, mcpServers: st.mcpServers,
+                notes: st.notes, usage: st.usage, settings: st.settings,
+              }, null, 2);
+              downloadFile(`haru-ai-backup-${new Date().toISOString().slice(0, 10)}.json`, data);
+              setSettings({ lastBackupAt: Date.now() });
+              toast(t('สำรองข้อมูลแล้ว — เก็บไฟล์นี้ให้ดี!', 'Backup created — keep this file safe!'));
+            } catch (e) { toast((e as Error).message, 'error'); }
+          }}>
+            <Download size={13} /> {t('สำรองข้อมูลทั้งแอป', 'Back up everything')}
+          </Btn>
+          <Btn small variant="soft" onClick={() => importBackupRef.current?.click()}>
+            <Upload size={13} /> {t('กู้คืนจากไฟล์', 'Restore from file')}
+          </Btn>
+          <input
+            ref={importBackupRef} type="file" accept="application/json" className="hidden"
+            onChange={async (e) => {
+              const f = e.target.files?.[0]; e.target.value = '';
+              if (!f) return;
+              try {
+                const data = JSON.parse(await f.text()) as Record<string, unknown>;
+                if (!data.conversations && !data.settings) throw new Error(t('ไฟล์นี้ไม่ใช่ไฟล์สำรองของ Haru AI', 'Not a Haru AI backup file'));
+                useVault.setState({
+                  ...(Array.isArray(data.conversations) ? { conversations: data.conversations as never } : {}),
+                  ...(Array.isArray(data.memories) ? { memories: data.memories as never } : {}),
+                  ...(Array.isArray(data.agents) ? { agents: data.agents as never } : {}),
+                  ...(Array.isArray(data.notes) ? { notes: data.notes as never } : {}),
+                  ...(Array.isArray(data.mcpServers) ? { mcpServers: data.mcpServers as never } : {}),
+                  ...(Array.isArray(data.pluginInstances) ? { pluginInstances: data.pluginInstances as never } : {}),
+                });
+                toast(t('กู้คืนข้อมูลแล้ว — แชทและการตั้งค่ากลับมาครบ', 'Restored — chats and settings are back'));
+              } catch (err) { toast((err as Error).message, 'error'); }
+            }}
+          />
+        </div>
+        {settings.lastBackupAt > 0 && (
+          <div className="text-[10px]" style={{ color: 'var(--ok)' }}>
+            {t('สำรองล่าสุดเมื่อ', 'Last backup')}: {new Date(settings.lastBackupAt).toLocaleString()}
+          </div>
+        )}
+        <div className="pt-1 border-t" style={{ borderColor: 'var(--border)' }}>
+          <div className="text-xs font-semibold mb-1.5 flex items-center gap-1.5"><CloudUpload size={13} style={{ color: 'var(--acc1)' }} /> {t('ซิงก์ด้วย Google (ทางเลือก)', 'Google sync (optional)')}</div>
+          <p className="text-[11px] mb-2" style={{ color: 'var(--text2)' }}>
+            {t('การล็อกอิน Google เต็มรูปแบบต้องตั้งค่า OAuth Client ID ของโปรเจกต์คุณเองใน Google Cloud (ฟรี) — ใส่ด้านล่างแล้วระบบจะพร้อมต่อ Google Drive ในเวอร์ชันถัดไป ตอนนี้ใช้ไฟล์สำรองด้านบนแทนได้เลย ข้อมูลไม่หายแน่นอน', 'Full Google sign-in needs your own OAuth Client ID from Google Cloud (free) — add it below to enable Drive sync in the next build. For now the backup file above keeps everything safe.')}
+          </p>
+          <Field label="Google OAuth Client ID" hint={t('รูปแบบ: xxxxx.apps.googleusercontent.com', 'Format: xxxxx.apps.googleusercontent.com')}>
+            <Input value={settings.googleClientId} onChange={(e) => setSettings({ googleClientId: e.target.value.trim() })} placeholder="xxxxxx.apps.googleusercontent.com" className="font-mono !text-xs" />
+          </Field>
+        </div>
       </Card>
 
       {/* ความปลอดภัย */}
@@ -301,7 +361,7 @@ export default function SettingsPage() {
       <Card className="p-4 space-y-3">
         <div className="font-semibold text-sm flex items-center gap-2"><CloudDownload size={15} style={{ color: 'var(--acc1)' }} /> {t('อัปเดตแอป', 'App update')}</div>
         <div className="text-xs" style={{ color: 'var(--text2)' }}>
-          Haru AI v3.1.0 · {t('ติดตั้งเมื่อ', 'Installed')} {new Date(installedAt).toLocaleDateString()}
+          Haru AI v4.0.0 · {t('ติดตั้งเมื่อ', 'Installed')} {new Date(installedAt).toLocaleDateString()}
         </div>
         <Btn small variant="soft" disabled={checkingUpdate} onClick={async () => {
           setCheckingUpdate(true);
@@ -340,7 +400,7 @@ export default function SettingsPage() {
       <Card className="p-5 space-y-2">
         <div className="font-semibold text-sm flex items-center gap-2"><Info size={14} style={{ color: 'var(--acc2)' }} /> {t('เกี่ยวกับแอป', 'About')}</div>
         <div className="text-xs space-y-1" style={{ color: 'var(--text2)' }}>
-          <p><b className="grad-text">Haru AI</b> v3.1.0 — {t('ผู้ช่วย AI ส่วนตัวสุดน่ารัก — คลังคีย์ + เอเจนต์ + ปลั๊กอิน + MCP + แชท AI ในที่เดียว', 'Your adorable personal AI — key vault + agents + plugins + MCP + chat in one app')}</p>
+          <p><b className="grad-text">Haru AI</b> v4.0.0 — {t('ผู้ช่วย AI ส่วนตัวสุดน่ารัก — คลังคีย์ + เอเจนต์ + ปลั๊กอิน + MCP + แชท AI ในที่เดียว', 'Your adorable personal AI — key vault + agents + plugins + MCP + chat in one app')}</p>
           <p>{t('สร้างด้วย React + TypeScript + Capacitor · เข้ารหัส AES-GCM 256 · ข้อมูลเก็บในเครื่องคุณ 100%', 'Built with React + TypeScript + Capacitor · AES-GCM 256 encryption · 100% local-first')}</p>
           <a href="https://github.com/HaruZaki-Natari/TestAppai" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-[var(--acc2)] transition">
             <Github size={13} /> github.com/HaruZaki-Natari/TestAppai

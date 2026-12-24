@@ -142,16 +142,16 @@ export const KEYLESS_PROVIDER: ProviderDef = {
   keyless: true,
 };
 
-// ทางลัด AI ฟรียอดนิยม (เปิดในเบราว์เซอร์ — บางเจ้าไม่มี API สาธารณะ เช่น Meta AI)
-export const FREE_AI_LINKS: { name: string; url: string; desc: string; color: string }[] = [
-  { name: 'Meta AI', url: 'https://www.meta.ai/', desc: 'แชทกับ Meta AI (Llama) บนเว็บ — ไม่มี API สาธารณะ จึงเปิดผ่านเบราว์เซอร์', color: '#0668e1' },
-  { name: 'ChatGPT', url: 'https://chatgpt.com/', desc: 'OpenAI ChatGPT เวอร์ชันฟรี', color: '#10a37f' },
-  { name: 'Google Gemini', url: 'https://gemini.google.com/', desc: 'Gemini เวอร์ชันฟรีจาก Google', color: '#4285f4' },
-  { name: 'Microsoft Copilot', url: 'https://copilot.microsoft.com/', desc: 'Copilot ฟรีจาก Microsoft', color: '#0078d4' },
-  { name: 'DeepSeek Chat', url: 'https://chat.deepseek.com/', desc: 'DeepSeek เวอร์ชันเว็บ ฟรี', color: '#4d6bfe' },
-  { name: 'Perplexity', url: 'https://www.perplexity.ai/', desc: 'ค้นหาพร้อมคำตอบจาก AI', color: '#20808d' },
-  { name: 'HuggingChat', url: 'https://huggingface.co/chat/', desc: 'แชทโอเพนซอร์สจาก Hugging Face', color: '#ffbd45' },
-  { name: 'Llama (โมเดลของ Meta)', url: 'https://groq.com/', desc: 'ใช้ Llama ของ Meta ผ่าน Groq ฟรี — ใส่คีย์ Groq ในแอปนี้ได้เลย', color: '#a3e635' },
+// AI ตัวท็อปที่คุย "ในแอป" ได้จริง 100% ผ่าน API — ไม่ต้องเปิดเว็บ (ทุกเจ้าใช้ MCP/ปลั๊กอิน/เอเจนต์ของเราได้)
+export const IN_APP_AI: { name: string; providerId: string; desc: string; color: string; free?: boolean }[] = [
+  { name: 'Meta Llama 3.3 70B', providerId: 'groq', desc: 'Llama ของ Meta ผ่าน Groq — คีย์ฟรีและเร็วมากชนิดติดจรวด', color: '#a3e635', free: true },
+  { name: 'Claude', providerId: 'anthropic', desc: 'ตระกูล Claude จาก Anthropic — ใส่คีย์แล้วคุยในแอปได้เลย', color: '#d97757' },
+  { name: 'ChatGPT', providerId: 'openai', desc: 'GPT-4o / GPT รุ่นต่าง ๆ จาก OpenAI คุยในแอป', color: '#10a37f' },
+  { name: 'Google Gemini', providerId: 'gemini', desc: 'มีคีย์ฟราย tier จาก Google AI Studio — แรงและฟรี', color: '#4285f4', free: true },
+  { name: 'DeepSeek', providerId: 'deepseek', desc: 'เก่งโค้ดมาก ราคาถูก หรือเวอร์ชันฟรีบน OpenRouter', color: '#4d6bfe' },
+  { name: 'Llama / โมเดลฟรีรวมมิตร', providerId: 'openrouter', desc: 'OpenRouter รวมโมเดลฟรีหลายสิบตัว (Llama, Qwen, Gemma...) ในคีย์เดียว', color: '#8b5cf6', free: true },
+  { name: 'Grok', providerId: 'xai', desc: 'Grok จาก xAI — สายฮา ตอบตรง', color: '#e5e7eb' },
+  { name: 'Mistral / Qwen / อื่น ๆ', providerId: 'together', desc: 'Together, Cerebras, Mistral และอีกเพียบ — เลือกได้หมดในแอป', color: '#f59e0b' },
 ];
 
 // คู่มือรับคีย์ฟรี — ฟรีและแรงกว่าโมเดลไม่ใช้คีย์มาก

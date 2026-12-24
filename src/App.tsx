@@ -1,18 +1,22 @@
-// ===== Haru AI v3.1 — โครงใหม่: แชทเต็มจอ + ลิ้นชักเมนู 3 ขีดซ้ายสไตล์ Claude (โทนเข้มพรีเมี่ยม) =====
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+// ===== Haru AI v4.0 — แชทเต็มจอ + ลิ้นชักจัดการบทสนทนา + ธีมดาวขยับ + น้องฮารุเดินเล่น =====
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Bot, Blocks, Github, Image as ImageIcon, KeyRound, LayoutDashboard, Lock, Menu,
-  MessageSquarePlus, MessagesSquare, Moon, Network, Search as SearchIcon,
-  Settings as SettingsIcon, Sun, X,
+  Bot, Blocks, Check, Download, Github, Image as ImageIcon, KeyRound, LayoutDashboard, Lock,
+  Menu, MessageSquarePlus, MessagesSquare, MoreHorizontal, Network, Pencil, Pin, Search as SearchIcon,
+  Settings as SettingsIcon, Sun, Moon, Trash2, X,
 } from 'lucide-react';
-import { useVault } from './store';
+import { useVault, uid } from './store';
 import { useT } from './i18n';
 import { ACCENTS } from './providers';
-import { Spinner, ToastProvider, useToast, type PageId } from './components/ui';
+import { Spinner, ToastProvider, useToast, downloadFile, type PageId } from './components/ui';
 import CommandPalette from './components/CommandPalette';
 import { checkForUpdate } from './haruFeatures';
 import LockScreen from './components/LockScreen';
+import StarField from './components/StarField';
+import MascotBuddy from './components/MascotBuddy';
+import ThemePicker from './components/ThemePicker';
+import type { Conversation } from './types';
 
 // โหลดหน้าแบบ lazy — เปิดแอปเร็วขึ้นมาก
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -52,6 +56,212 @@ const NAV: { id: PageId; icon: typeof LayoutDashboard; th: string; en: string }[
   { id: 'mcp', icon: Network, th: 'MCP', en: 'MCP' },
   { id: 'settings', icon: SettingsIcon, th: 'ตั้งค่า', en: 'Settings' },
 ];
+
+// ===== รายการบทสนทนาในลิ้นชัก: ค้นหา + กดค้าง/3 จุด (เปลี่ยนชื่อ/ปักหมุด/เลือกหลาย/ส่งออก/ลบ) =====
+function RecentsSection({ go }: { go: (p: PageId) => void }) {
+  const t = useT();
+  const toast = useToast();
+  const conversations = useVault((s) => s.conversations);
+  const updateConversation = useVault((s) => s.updateConversation);
+  const deleteConversation = useVault((s) => s.deleteConversation);
+  const [q, setQ] = useState('');
+  const [menuFor, setMenuFor] = useState<Conversation | null>(null);
+  const [renaming, setRenaming] = useState<Conversation | null>(null);
+  const [renameText, setRenameText] = useState('');
+  const [confirmDel, setConfirmDel] = useState<Conversation | null>(null);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [confirmBulk, setConfirmBulk] = useState(false);
+
+  const list = useMemo(() => {
+    const kw = q.trim().toLowerCase();
+    const filtered = kw
+      ? conversations.filter((c) => c.title.toLowerCase().includes(kw) || c.messages.some((m) => m.content.toLowerCase().includes(kw)))
+      : conversations;
+    return [...filtered]
+      .sort((a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false) || b.updatedAt - a.updatedAt)
+      .slice(0, 40);
+  }, [conversations, q]);
+
+  const toggleSel = (id: string) =>
+    setSelected((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+
+  const exportConv = (c: Conversation) => {
+    const md = `# ${c.title}\n\n` + c.messages.map((m) => `**${m.role === 'user' ? 'คุณ' : 'AI'}:**\n\n${m.content}`).join('\n\n---\n\n');
+    downloadFile(`${c.title.replace(/[^\w\u0E00-\u0E7F -]/g, '').slice(0, 30) || 'chat'}.md`, md, 'text/markdown');
+    toast(t('ส่งออกแชทแล้ว', 'Chat exported'));
+  };
+
+  const openMenu = (c: Conversation) => setMenuFor(c);
+  const closeMenu = () => setMenuFor(null);
+
+  if (conversations.length === 0) return null;
+
+  return (
+    <div className="px-2">
+      <div className="px-3 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-wide flex items-center justify-between" style={{ color: 'var(--text2)' }}>
+        <span>{t('ล่าสุด', 'Recents')}</span>
+        {conversations.length > 1 && (
+          <button
+            onClick={() => { setSelectMode((v) => !v); setSelected(new Set()); setConfirmBulk(false); }}
+            className="text-[10px] px-2 py-0.5 rounded-md hover:bg-white/5"
+            style={selectMode ? { color: 'var(--acc1)' } : undefined}
+          >
+            {selectMode ? t('ยกเลิก', 'Cancel') : t('เลือกหลายอัน', 'Select')}
+          </button>
+        )}
+      </div>
+
+      {conversations.length > 4 && (
+        <div className="px-2 pb-1.5">
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={t('ค้นหาบทสนทนา...', 'Search conversations...')}
+            className="field !py-2 !text-xs w-full"
+          />
+        </div>
+      )}
+
+      {selectMode && (
+        <div className="px-2 pb-1.5 flex items-center gap-1.5">
+          <button
+            onClick={() => setSelected(selected.size === list.length ? new Set() : new Set(list.map((c) => c.id)))}
+            className="text-[10px] px-2 py-1 rounded-lg glass"
+          >
+            {selected.size === list.length ? t('ยกเลิกทั้งหมด', 'Select none') : t('เลือกทั้งหมด', 'Select all')}
+          </button>
+          <div className="flex-1" />
+          {confirmBulk ? (
+            <button
+              onClick={() => { selected.forEach((id) => deleteConversation(id)); setSelected(new Set()); setConfirmBulk(false); setSelectMode(false); toast(t('ลบแล้ว', 'Deleted')); }}
+              className="text-[10px] px-2 py-1 rounded-lg font-semibold"
+              style={{ background: 'color-mix(in srgb, var(--err) 18%, transparent)', color: 'var(--err)' }}
+            >
+              {t(`ยืนยันลบ ${selected.size} แชท`, `Confirm delete ${selected.size}`)}
+            </button>
+          ) : (
+            <button
+              onClick={() => selected.size && setConfirmBulk(true)}
+              className="text-[10px] px-2 py-1 rounded-lg flex items-center gap-1"
+              style={{ color: selected.size ? 'var(--err)' : 'var(--text2)', border: '1px solid var(--border)' }}
+            >
+              <Trash2 size={10} /> {t(`ลบ (${selected.size})`, `Delete (${selected.size})`)}
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className="space-y-0.5 mb-3">
+        {list.map((c) => (
+          <div key={c.id} className="group relative flex items-center">
+            <button
+              onClick={() => {
+                if (selectMode) { toggleSel(c.id); return; }
+                useVault.setState({ activeConvId: c.id });
+                go('chat');
+              }}
+              onContextMenu={(e) => { e.preventDefault(); if (!selectMode) openMenu(c); }}
+              className="flex-1 min-w-0 flex items-center gap-2.5 px-3 py-2 rounded-xl text-left hover:bg-white/5 transition"
+              style={{ color: 'var(--text2)' }}
+            >
+              {selectMode ? (
+                <span
+                  className="w-4 h-4 rounded shrink-0 flex items-center justify-center"
+                  style={{ border: '1.5px solid var(--border)', background: selected.has(c.id) ? 'var(--acc1)' : 'transparent' }}
+                >
+                  {selected.has(c.id) && <Check size={11} color="#fff" />}
+                </span>
+              ) : c.pinned ? (
+                <Pin size={13} className="shrink-0" style={{ color: 'var(--acc1)' }} />
+              ) : (
+                <MessagesSquare size={13} className="shrink-0 opacity-70" />
+              )}
+              <span className="flex-1 min-w-0">
+                <span className="truncate block text-[13px]">{c.title}</span>
+                <span className="block text-[9px] opacity-70">
+                  {new Date(c.updatedAt).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })} · {c.messages.length} {t('ข้อความ', 'msgs')}
+                </span>
+              </span>
+            </button>
+            {!selectMode && (
+              <button onClick={() => openMenu(c)} className="p-2 rounded-lg opacity-60 hover:opacity-100 hover:bg-white/5 transition shrink-0">
+                <MoreHorizontal size={15} />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* เมนูจัดการบทสนทนา (กดค้าง / 3 จุด) */}
+      <AnimatePresence>
+        {menuFor && (
+          <>
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="sheet-overlay !z-[98]" onClick={closeMenu} />
+            <motion.div
+              initial={{ y: 60, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 60, opacity: 0 }}
+              transition={{ type: 'spring', damping: 26, stiffness: 320 }}
+              className="sheet-panel !z-[99] max-w-md mx-auto"
+            >
+              <div className="sheet-grab" />
+              <div className="text-sm font-semibold mb-3 truncate px-1">{menuFor.title}</div>
+              <div className="space-y-1">
+                {[
+                  { icon: Pencil, label: t('เปลี่ยนชื่อ', 'Rename'), act: () => { setRenaming(menuFor); setRenameText(menuFor.title); closeMenu(); } },
+                  { icon: Pin, label: menuFor.pinned ? t('เลิกปักหมุด', 'Unpin') : t('ปักหมุดไว้บนสุด', 'Pin to top'), act: () => { updateConversation(menuFor.id, { pinned: !menuFor.pinned }); closeMenu(); } },
+                  { icon: Download, label: t('ส่งออกเป็นไฟล์ Markdown', 'Export as Markdown'), act: () => { exportConv(menuFor); closeMenu(); } },
+                  { icon: Check, label: t('เลือกหลายอันเพื่อลบ', 'Select multiple'), act: () => { setSelectMode(true); setSelected(new Set([menuFor.id])); closeMenu(); } },
+                  { icon: Trash2, label: t('ลบแชทนี้', 'Delete this chat'), danger: true, act: () => { setConfirmDel(menuFor); closeMenu(); } },
+                ].map((a) => (
+                  <button
+                    key={a.label}
+                    onClick={a.act}
+                    className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-sm hover:bg-white/5 transition"
+                    style={'danger' in a && a.danger ? { color: 'var(--err)' } : undefined}
+                  >
+                    <a.icon size={16} /> {a.label}
+                  </button>
+                ))}
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* เปลี่ยนชื่อ */}
+      <AnimatePresence>
+        {renaming && (
+          <div className="fixed inset-0 z-[99] flex items-center justify-center px-6" style={{ background: 'rgba(0,0,0,0.7)' }} onClick={() => setRenaming(null)}>
+            <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="glass rounded-2xl p-4 w-full max-w-sm" style={{ background: 'var(--card-solid)' }} onClick={(e) => e.stopPropagation()}>
+              <div className="text-sm font-semibold mb-2">{t('เปลี่ยนชื่อบทสนทนา', 'Rename conversation')}</div>
+              <input value={renameText} onChange={(e) => setRenameText(e.target.value)} className="field w-full" autoFocus onKeyDown={(e) => { if (e.key === 'Enter' && renameText.trim()) { updateConversation(renaming.id, { title: renameText.trim() }); setRenaming(null); } }} />
+              <div className="flex gap-2 mt-3 justify-end">
+                <button onClick={() => setRenaming(null)} className="px-4 py-2 rounded-xl text-xs" style={{ color: 'var(--text2)' }}>{t('ยกเลิก', 'Cancel')}</button>
+                <button onClick={() => { if (renameText.trim()) { updateConversation(renaming.id, { title: renameText.trim() }); setRenaming(null); } }} className="px-4 py-2 rounded-xl text-xs btn-grad font-semibold">{t('บันทึก', 'Save')}</button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ยืนยันลบทีละอัน */}
+      <AnimatePresence>
+        {confirmDel && (
+          <div className="fixed inset-0 z-[99] flex items-center justify-center px-6" style={{ background: 'rgba(0,0,0,0.7)' }} onClick={() => setConfirmDel(null)}>
+            <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="glass rounded-2xl p-4 w-full max-w-sm" style={{ background: 'var(--card-solid)' }} onClick={(e) => e.stopPropagation()}>
+              <div className="text-sm font-semibold mb-1">{t('ลบแชทนี้?', 'Delete this chat?')}</div>
+              <div className="text-xs mb-3" style={{ color: 'var(--text2)' }}>{confirmDel.title}</div>
+              <div className="flex gap-2 justify-end">
+                <button onClick={() => setConfirmDel(null)} className="px-4 py-2 rounded-xl text-xs" style={{ color: 'var(--text2)' }}>{t('ยกเลิก', 'Cancel')}</button>
+                <button onClick={() => { deleteConversation(confirmDel.id); setConfirmDel(null); toast(t('ลบแล้ว', 'Deleted')); }} className="px-4 py-2 rounded-xl text-xs font-semibold" style={{ background: 'color-mix(in srgb, var(--err) 18%, transparent)', color: 'var(--err)' }}>{t('ลบเลย', 'Delete')}</button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
 
 export default function App() {
   const t = useT();
@@ -103,10 +313,12 @@ export default function App() {
   };
 
   const currentNav = NAV.find((n) => n.id === page);
+  const showThemePicker = !locked && !settings.themePicked;
 
   return (
     <ToastProvider>
-      <div className="min-h-screen relative">
+      <div className={`min-h-screen relative ${settings.bgEffect === 'glow' ? 'bg-glow' : ''}`}>
+        {settings.bgEffect === 'stars' && settings.theme === 'dark' && <StarField />}
         <UpdateNotifier />
         <CommandPalette open={paletteOpen && !locked} onClose={() => setPaletteOpen(false)} go={go} />
         {locked ? (
@@ -183,7 +395,7 @@ export default function App() {
                       <img src="./img/app-icon.png" alt="" className="w-9 h-9 rounded-[30%]" />
                       <div className="min-w-0 flex-1">
                         <div className="font-bold grad-text leading-tight">Haru AI</div>
-                        <div className="text-[10px]" style={{ color: 'var(--text2)' }}>v3.1.0 · {t('ผู้ช่วย AI ส่วนตัว', 'Personal AI')}</div>
+                        <div className="text-[10px]" style={{ color: 'var(--text2)' }}>v4.0.0 · {t('ผู้ช่วย AI ส่วนตัว', 'Personal AI')}</div>
                       </div>
                       <button onClick={() => setDrawerOpen(false)} className="p-2 rounded-xl hover:bg-white/5 transition"><X size={16} /></button>
                     </div>
@@ -198,54 +410,37 @@ export default function App() {
                       </button>
                     </div>
 
-                    {/* เล่นล่าสุด */}
-                    <div className="px-2 flex-1 min-h-0 overflow-y-auto">
-                      {conversations.length > 0 && (
-                        <>
-                          <div className="px-3 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text2)' }}>
-                            {t('ล่าสุด', 'Recents')}
-                          </div>
-                          <div className="space-y-0.5 mb-3">
-                            {conversations.slice(0, 8).map((c) => (
-                              <button
-                                key={c.id}
-                                onClick={() => { useVault.setState({ activeConvId: c.id }); go('chat'); }}
-                                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] hover:bg-white/5 transition"
-                                style={{ color: 'var(--text2)' }}
-                              >
-                                <MessagesSquare size={13} className="shrink-0 opacity-70" />
-                                <span className="truncate">{c.title}</span>
-                              </button>
-                            ))}
-                          </div>
-                        </>
-                      )}
+                    {/* ล่าสุด — จัดการได้เต็มรูปแบบ */}
+                    <div className="flex-1 min-h-0 overflow-y-auto">
+                      <RecentsSection go={go} />
 
                       {/* เมนูทั้งหมด */}
-                      <div className="px-3 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text2)' }}>
-                        {t('ทุกอย่างในแอป', 'Everything')}
-                      </div>
-                      <div className="space-y-0.5">
-                        {NAV.map((n) => {
-                          const active = page === n.id;
-                          return (
-                            <button
-                              key={n.id}
-                              onClick={() => go(n.id)}
-                              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition ${active ? 'btn-grad font-semibold' : 'hover:bg-white/5'}`}
-                              style={active ? undefined : { color: 'var(--text2)' }}
-                            >
-                              <n.icon size={16} className="shrink-0" />
-                              {t(n.th, n.en)}
-                            </button>
-                          );
-                        })}
+                      <div className="px-2">
+                        <div className="px-3 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text2)' }}>
+                          {t('ทุกอย่างในแอป', 'Everything')}
+                        </div>
+                        <div className="space-y-0.5">
+                          {NAV.map((n) => {
+                            const active = page === n.id;
+                            return (
+                              <button
+                                key={n.id}
+                                onClick={() => go(n.id)}
+                                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition ${active ? 'btn-grad font-semibold' : 'hover:bg-white/5'}`}
+                                style={active ? undefined : { color: 'var(--text2)' }}
+                              >
+                                <n.icon size={16} className="shrink-0" />
+                                {t(n.th, n.en)}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
 
                     {/* ท้ายลิ้นชัก: ฮารุ + ปุ่มลัด */}
                     <div className="px-4 py-3 flex items-center gap-2" style={{ borderTop: '1px solid var(--border)' }}>
-                      <img src="./img/haru-sleep.png" alt="" className="w-9 h-9 rounded-xl object-cover" />
+                      <img src="./img/mascot-idle.png" alt="" className="haru-sprite w-9 h-9 object-contain" />
                       <div className="flex-1 min-w-0 text-[10px] leading-tight" style={{ color: 'var(--text2)' }}>
                         {t('ฮารุพร้อมช่วยเสมอ', 'Haru is always here')}
                       </div>
@@ -266,6 +461,12 @@ export default function App() {
                 </>
               )}
             </AnimatePresence>
+
+            {/* น้องฮารุเดินเล่น */}
+            <MascotBuddy />
+
+            {/* เลือกธีมต้อนรับเข้าแอปครั้งแรก */}
+            {showThemePicker && <ThemePicker />}
           </div>
         )}
       </div>

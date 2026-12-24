@@ -109,7 +109,7 @@ export const useVault = create<VaultStore>()(
       customPlugins: [],
       pluginInstances: [],
       mcpServers: [],
-      settings: { lang: 'th', theme: 'dark', accent: 'violet', agent: { ...DEFAULT_AGENT_SETTINGS }, useBiometric: false },
+      settings: { lang: 'th', theme: 'dark', accent: 'violet', agent: { ...DEFAULT_AGENT_SETTINGS }, useBiometric: false, bgEffect: 'stars', showMascot: true, themePicked: false, googleClientId: '', userEmail: '', lastBackupAt: 0 },
       chat: [],
       conversations: [],
       activeConvId: null,

@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { useVault } from '../store';
 import { useT } from '../i18n';
-import { FREE_AI_LINKS, KEYLESS_PROVIDER, PROVIDERS } from '../providers';
+import { IN_APP_AI, KEYLESS_PROVIDER, PROVIDERS } from '../providers';
 import { ProviderMark } from '../components/icons';
 import { Btn, Card, SectionTitle, type PageId } from '../components/ui';
 
@@ -154,25 +154,30 @@ export default function Dashboard({ go }: { go: (p: PageId) => void }) {
         </div>
       </div>
 
-      {/* ===== AI ฟรีไม่ต้องใช้คีย์ ===== */}
+      {/* ===== AI ในแอป — คุยได้เลยไม่ต้องออกเว็บ ===== */}
       <div>
-        <SectionTitle>{t('AI ฟรี ไม่ต้องใช้ API key', 'Free AI — no API key needed')}</SectionTitle>
+        <SectionTitle>{t('AI ตัวท็อป — คุยในแอปได้เลย ไม่ต้องออกเว็บ', 'Top AI — right inside the app, no websites')}</SectionTitle>
         <Card className="p-4">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {FREE_AI_LINKS.map((l) => (
-              <a key={l.name} href={l.url} target="_blank" rel="noreferrer" className="glass rounded-xl p-3 hover:border-[var(--acc1)] transition block">
+            {IN_APP_AI.map((l) => (
+              <button key={l.name} onClick={() => go('keys')} className="glass rounded-xl p-3 hover:border-[var(--acc1)] transition block text-left">
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: l.color }} />
                   <span className="text-xs font-semibold truncate">{l.name}</span>
                 </div>
                 <div className="text-[10px] mt-1 line-clamp-2" style={{ color: 'var(--text2)' }}>{l.desc}</div>
-              </a>
+                {l.free && (
+                  <span className="inline-block text-[9px] mt-1.5 px-1.5 py-0.5 rounded-full" style={{ background: 'color-mix(in srgb, var(--ok) 15%, transparent)', color: 'var(--ok)' }}>
+                    {t('มีคีย์ฟรี', 'Free key')}
+                  </span>
+                )}
+              </button>
             ))}
           </div>
           <p className="text-[11px] mt-3" style={{ color: 'var(--text2)' }}>
             {t(
-              'Meta AI ไม่มี API สาธารณะ จึงเปิดผ่านเบราว์เซอร์ได้ — แต่โมเดล Llama ของ Meta ใช้ในแอปนี้ได้จริงผ่าน Groq / HuggingFace (คีย์ฟรี) และแชทในแอปใช้ Pollinations โมเดล auto สลับตัวให้อัตโนมัติเมื่อติดลิมิต พร้อมแนบรูปถาม AI ได้ — หรือกดปุ่ม "คีย์ฟรี" ในหน้า API Keys เพื่อรับคีย์ Gemini/Groq/Cerebras ฟรีที่แรงยิ่งกว่า',
-              'Meta AI has no public API so it opens in the browser — but Meta\'s Llama models work via Groq / HuggingFace (free keys). In-app chat uses Pollinations with an auto model that fails over when rate-limited, supports image attachments — or press "Free keys" in API Keys to grab free Gemini/Groq/Cerebras keys that are even stronger.',
+              'ทุกตัวคุยจบในแอป 100% — บันทึกแชทด้วยระบบเราเอง และใช้ MCP / ปลั๊กอิน / เอเจนต์ของแอปได้ครบทุกเจ้า กดใบไหนจะพาไปหน้า API Keys เพื่อใส่คีย์ (หลายเจ้ามีคีย์ฟรี) ส่วน Pollinations ใช้ได้เลยไม่ต้องมีคีย์',
+              'Every one runs 100% in-app — chats saved by our system, with full MCP / plugins / agent support for all. Tap any card to add its key in API Keys (many are free). Pollinations works with no key at all.',
             )}
           </p>
         </Card>

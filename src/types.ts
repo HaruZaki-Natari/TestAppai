@@ -113,6 +113,12 @@ export interface Settings {
   accent: string; // violet | cyan | emerald | rose | amber
   agent: AgentSettings;
   useBiometric: boolean; // ปลดล็อกด้วยลายนิ้วมือ/ใบหน้า (แทน PIN)
+  bgEffect: 'stars' | 'plain' | 'glow'; // ลูกเล่นพื้นหลัง: ดาวขยับ / เรียบ / แสงเรือง
+  showMascot: boolean; // แสดงน้องฮารุเดินเล่นบนจอ
+  themePicked: boolean; // เคยเลือกธีมตอนเข้าแอปครั้งแรกหรือยัง
+  googleClientId: string; // OAuth Client ID (ถ้ามี) สำหรับซิงก์ Google Drive
+  userEmail: string; // อีเมลที่ล็อกอิน (แสดงสถานะ)
+  lastBackupAt: number; // สำรองข้อมูลล่าสุดเมื่อไหร่
 }
 
 export interface AgentTraceLine {
@@ -140,6 +146,7 @@ export interface ChatMessage {
   imageUrl?: string; // รูปที่ AI เจนให้ในแชท
   compare?: CompareData; // ผลเทียบ 2 โมเดล
   agentTrace?: AgentTraceLine[]; // สถานะระหว่างทำงานของเอเจนต์ (แสดงในหน้าแชท)
+  tps?: number; // ความเร็วในการตอบ (token/วินาที โดยประมาณ)
 }
 
 // ===== พารามิเตอร์แบบ AI Studio =====
@@ -176,7 +183,11 @@ export interface Conversation {
   model: string;
   systemPrompt: string;
   params: GenParams;
-  agentMode?: boolean; // true = แชทนี้รันผ่าน Gemini Agent Loop (function calling)
+  agentMode?: boolean; // true = แชทนี้รันผ่าน Agent Loop (function calling)
+  agentDefId?: string; // เลือกเอเจนต์จากโปรไฟล์ (ว่าง = ฮารุเอเจนต์หลัก)
+  agentSpeed?: 'ask' | 'auto'; // โหมดรัน: ถามก่อน / รันอัตโนมัติ
+  pinned?: boolean; // ปักหมุดไว้บนสุดของลิ้นชัก
+  disabledConnections?: string[]; // การเชื่อมต่อที่ปิดในแชทนี้ เช่น 'mcp:<id>', 'plugin:<id>', 'github'
   createdAt: number;
   updatedAt: number;
 }

@@ -1,5 +1,5 @@
 // ===== UI Components กลางของแอป =====
-import { Children, createContext, isValidElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type InputHTMLAttributes, type TextareaHTMLAttributes, type SelectHTMLAttributes } from 'react';
+import { Children, createContext, forwardRef, isValidElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type InputHTMLAttributes, type TextareaHTMLAttributes, type SelectHTMLAttributes } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircle, Check, CheckCircle2, ChevronDown, Copy, Info, Loader2, X } from 'lucide-react';
 
@@ -113,9 +113,9 @@ export function Field({ label, hint, children }: { label: ReactNode; hint?: Reac
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={`field ${props.className ?? ''}`} />;
 }
-export function TextArea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea {...props} className={`field ${props.className ?? ''}`} />;
-}
+export const TextArea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function TextArea(props, ref) {
+  return <textarea ref={ref} {...props} className={`field ${props.className ?? ''}`} />;
+});
 // ---------- ดรอปดาวน์ของแอปเราเอง (ไม่ใช้ native select ของเครื่อง — สวยและเข้าธีม) ----------
 export function Select({ value, onChange, children, className = '', disabled }: SelectHTMLAttributes<HTMLSelectElement>) {
   const [open, setOpen] = useState(false);

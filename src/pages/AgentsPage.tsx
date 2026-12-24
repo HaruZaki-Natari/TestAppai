@@ -152,7 +152,7 @@ export default function AgentsPage() {
   const stopRun = () => abortRef.current?.abort();
 
   const permBadge = (p: PermissionMode) =>
-    p === 'auto' ? <Badge kind="warn"><Zap size={10} /> Turbo</Badge>
+    p === 'auto' ? <Badge kind="warn"><Zap size={10} /> {t('อัตโนมัติ', 'Auto-run')}</Badge>
     : p === 'custom' ? <Badge kind="neutral"><Wrench size={10} /> Custom</Badge>
     : <Badge kind="ok"><ShieldQuestion size={10} /> Default</Badge>;
 
@@ -213,7 +213,7 @@ export default function AgentsPage() {
             <div className="flex glass rounded-xl p-1 gap-1">
               {([
                 ['ask', 'Default', ShieldQuestion, t('ถามก่อนทุกครั้ง', 'Ask every time')],
-                ['auto', 'Turbo', Zap, t('รันอัตโนมัติทั้งหมด', 'Auto-run everything')],
+                ['auto', t('รันอัตโนมัติ', 'Auto-run'), Zap, t('รันเครื่องมือเองทั้งหมดโดยไม่ถาม (เดิมเรียก Turbo)', 'Runs all tools without asking (formerly Turbo)')],
                 ['custom', 'Custom', Wrench, t('กำหนดเองรายเครื่องมือ', 'Per-tool rules')],
               ] as const).map(([mode, label, Icon, desc]) => (
                 <button
@@ -475,7 +475,7 @@ function AgentBuilderModal({ open, onClose, initial }: { open: boolean; onClose:
           <Field label={t('ระบบสิทธิ์เริ่มต้น', 'Default permission mode')}>
             <Select value={def.permission} onChange={(e) => set({ permission: e.target.value as PermissionMode })}>
               <option value="ask">Default — {t('ถามก่อนใช้เครื่องมือทุกครั้ง', 'ask before every tool')}</option>
-              <option value="auto">Turbo — {t('รันอัตโนมัติทั้งหมด', 'auto-run everything')}</option>
+              <option value="auto">{t('รันอัตโนมัติ — ไม่ต้องถาม', 'Auto-run — no asking')} (Turbo)</option>
               <option value="custom">Custom — {t('กำหนดเองรายเครื่องมือ', 'per-tool rules')}</option>
             </Select>
           </Field>
