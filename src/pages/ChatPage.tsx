@@ -447,8 +447,8 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
         <Card className="p-4 min-h-[42vh] max-h-[54vh] overflow-y-auto space-y-3">
           {conv.messages.length === 0 && (
             <div className="py-8 text-center">
-              <img src="./img/mascot.png" alt="" className="w-24 h-24 mx-auto rounded-3xl floaty mb-3" />
-              <div className="font-semibold">{t('วันนี้ให้ช่วยอะไรดี?', 'How can I help you today?')}</div>
+              <img src="./img/haru-hello.png" alt="Haru" className="w-28 h-28 mx-auto rounded-3xl floaty mb-2" />
+              <div className="font-semibold">{t('ฮารุช่วยอะไรดีครับวันนี้?', 'How can Haru help you today?')}</div>
               <div className="text-xs mt-1.5 max-w-sm mx-auto" style={{ color: 'var(--text2)' }}>
                 {conv.agentMode
                   ? t('โหมดเอเจนต์เปิดอยู่ — ลองสั่งงานที่ต้องใช้เครื่องมือ เช่น "คำนวณ 15% ของ 2450 แล้วบันทึกลงโน้ต"', 'Agent mode is on — try a tool task like "calculate 15% of 2450 and save it to a note"')

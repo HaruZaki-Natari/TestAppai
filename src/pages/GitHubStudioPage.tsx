@@ -123,7 +123,7 @@ function AiProjectTab({ token }: { token: string }) {
     setPushing(true);
     try {
       setProgress(t('กำลังสร้าง repo...', 'Creating repo...'));
-      const repo = await ghCreateRepo(token, { name: repoName.trim(), description: repoDesc || genDesc || 'Generated with AI Key Vault', private: isPrivate, auto_init: true });
+      const repo = await ghCreateRepo(token, { name: repoName.trim(), description: repoDesc || genDesc || 'Generated with Haru AI', private: isPrivate, auto_init: true });
       await new Promise((r) => setTimeout(r, 1500)); // รอ GitHub สร้าง repo เสร็จ
       const owner = repo.owner?.login;
       for (let i = 0; i < files.length; i++) {
@@ -264,7 +264,7 @@ function ManageTab({ token }: { token: string }) {
     if (!file || !selRepo) return;
     setBusy(true);
     try {
-      await ghWriteFile(token, selRepo.owner.login, selRepo.name, file.path, file.content, ` Update ${file.path} via AI Key Vault`);
+      await ghWriteFile(token, selRepo.owner.login, selRepo.name, file.path, file.content, ` Update ${file.path} via Haru AI`);
       toast(t('commit สำเร็จ', 'Committed'));
     } catch (e) { toast((e as Error).message, 'error'); }
     setBusy(false);
@@ -298,7 +298,7 @@ function ManageTab({ token }: { token: string }) {
     if (!gistContent.trim()) return;
     setBusy(true);
     try {
-      const r = await ghCreateGist(token, 'Created with AI Key Vault', gistName || 'note.md', gistContent);
+      const r = await ghCreateGist(token, 'Created with Haru AI', gistName || 'note.md', gistContent);
       toast(t('สร้าง gist แล้ว: ', 'Gist created: ') + r.html_url);
       setGistOpen(false); setGistContent('');
     } catch (e) { toast((e as Error).message, 'error'); }

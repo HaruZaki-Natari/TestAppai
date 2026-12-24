@@ -1,7 +1,7 @@
 {
-  "name": "AI Key Vault",
-  "short_name": "AI Vault",
-  "description": "ศูนย์รวม API Key ของ AI ทุกค่าย · Plugins · MCP · AI Chat",
+  "name": "Haru AI",
+  "short_name": "Haru AI",
+  "description": "Haru AI — ผู้ช่วย AI ส่วนตัวสุดน่ารัก · Keys · Agents · Plugins · MCP",
   "start_url": ".",
   "display": "standalone",
   "background_color": "#0b0f1a",

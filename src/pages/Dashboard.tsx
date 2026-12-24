@@ -63,13 +63,14 @@ export default function Dashboard({ go }: { go: (p: PageId) => void }) {
             <div className="flex items-center gap-2 text-xs font-medium mb-1.5" style={{ color: 'var(--text2)' }}>
               <Sparkles size={14} /> AI KEY VAULT · v2.0
             </div>
-            <h1 className="text-2xl sm:text-3xl font-bold leading-snug">
-              {t('คลัง AI ของคุณ', 'Your AI vault')} <span className="grad-text">{t('อัปเกรดเป็น v2 แล้ว', 'is now v2')}</span>
+            <h1 className="text-2xl sm:text-3xl font-bold leading-snug flex items-center gap-3">
+              <img src="./img/haru-hello.png" alt="Haru" className="w-16 h-16 rounded-2xl floaty shrink-0" />
+              <span>{t('สวัสดี! ผมฮารุ', 'Hi, I am Haru')} <span className="grad-text">{t('ผู้ช่วย AI ส่วนตัวของคุณ', 'your personal AI')}</span></span>
             </h1>
             <p className="text-sm mt-2 max-w-xl" style={{ color: 'var(--text2)' }}>
               {t(
-                'แชทสไตล์ AI Studio ครบทุกพารามิเตอร์ · เอเจนต์ทำงานอัตโนมัติพร้อมระบบสิทธิ์ · GitHub Studio สร้างโปรเจกต์ด้วย AI · ตลาดปลั๊กอิน · MCP · เจนภาพฟรีไม่ใช้คีย์ — ข้อมูลทั้งหมดอยู่ในเครื่องคุณ',
-                'AI Studio-style chat with every parameter · autonomous agents with permission control · GitHub Studio that builds projects with AI · plugin marketplace · MCP · free keyless image generation — all on your device',
+                'ฮารุพร้อมช่วยทุกอย่าง — แชท AI ทุกค่าย (ฟรีไม่ใช้คีย์ก็ได้) · เอเจนต์ทำงานอัตโนมัติ · GitHub Studio สร้างโปรเจกต์ · ตลาดปลั๊กอิน · MCP · เจนภาพฟรี — ข้อมูลทั้งหมดอยู่ในเครื่องคุณ ปลอดภัยและเป็นส่วนตัว',
+                'Haru is ready for anything — chat with every AI provider (free, keyless available) · autonomous agents · GitHub Studio that builds projects · plugin marketplace · MCP · free image generation — everything stays private on your device',
               )}
             </p>
             <div className="flex flex-wrap gap-2 mt-4">

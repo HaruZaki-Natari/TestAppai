@@ -238,7 +238,7 @@ export default function SettingsPage() {
       <Card className="p-5 space-y-2">
         <div className="font-semibold text-sm flex items-center gap-2"><Info size={14} style={{ color: 'var(--acc2)' }} /> {t('เกี่ยวกับแอป', 'About')}</div>
         <div className="text-xs space-y-1" style={{ color: 'var(--text2)' }}>
-          <p><b className="grad-text">AI Key Vault</b> v1.0.0 — {t('ศูนย์รวม API Key ของ AI ทุกค่าย + ปลั๊กอิน + MCP + แชท AI', 'All-in-one AI API key vault + plugins + MCP + chat')}</p>
+          <p><b className="grad-text">Haru AI</b> v2.4.0 — {t('ผู้ช่วย AI ส่วนตัวสุดน่ารัก — คลังคีย์ + เอเจนต์ + ปลั๊กอิน + MCP + แชท AI ในที่เดียว', 'Your adorable personal AI — key vault + agents + plugins + MCP + chat in one app')}</p>
           <p>{t('สร้างด้วย React + TypeScript + Capacitor · เข้ารหัส AES-GCM 256 · ข้อมูลเก็บในเครื่องคุณ 100%', 'Built with React + TypeScript + Capacitor · AES-GCM 256 encryption · 100% local-first')}</p>
           <a href="https://github.com/HaruZaki-Natari/TestAppai" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-[var(--acc2)] transition">
             <Github size={13} /> github.com/HaruZaki-Natari/TestAppai

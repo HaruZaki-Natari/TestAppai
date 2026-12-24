@@ -381,7 +381,7 @@ export async function ghWriteFile(token: string, owner: string, repo: string, pa
     sha = existing?.sha;
   } catch { /* ไฟล์ใหม่ */ }
   return ghSend('PUT', `/repos/${owner}/${repo}/contents/${path}`, token, {
-    message: message ?? `Add/update ${path} via AI Key Vault`,
+    message: message ?? `Add/update ${path} via Haru AI`,
     content: utf8ToB64(content),
     ...(sha ? { sha } : {}),
   });
@@ -478,7 +478,7 @@ export async function mcpInitialize(s: Pick<McpServerEntry, 'url' | 'headers'>):
         jsonrpc: '2.0',
         id: 1,
         method: 'initialize',
-        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'AI Key Vault', version: '2.0.0' } },
+        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'Haru AI', version: '2.4.0' } },
       }),
     }, 20000);
     if (!res.ok) return { ok: false, message: `HTTP ${res.status} — เซิร์ฟเวอร์ตอบกลับผิดพลาด` };

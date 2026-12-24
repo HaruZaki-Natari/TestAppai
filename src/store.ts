@@ -379,7 +379,7 @@ export const useVault = create<VaultStore>()(
       importVault: (json) => {
         try {
           const d = JSON.parse(json);
-          if (d.app !== 'ai-key-vault') return { ok: false, message: 'ไฟล์นี้ไม่ใช่ไฟล์ AI Key Vault' };
+          if (d.app !== 'ai-key-vault') return { ok: false, message: 'ไฟล์นี้ไม่ใช่ไฟล์ Haru AI' };
           const s = get();
           const provMap = new Map<string, string>();
           const newProviders = (d.customProviders ?? []).map((p: ProviderDef) => {

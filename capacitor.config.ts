@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.haruzaki.aikeyvault',
-  appName: 'AI Key Vault',
+  appName: 'Haru AI',
   webDir: 'dist',
   android: {
     // อนุญาตให้เรียก HTTP (เช่น Ollama / MCP server ในเครื่อง) จากในแอปได้

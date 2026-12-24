@@ -29,12 +29,10 @@ export default function LockScreen() {
       <div className="orb w-80 h-80 -top-20 -left-20" style={{ background: 'var(--acc1)' }} />
       <div className="orb w-80 h-80 -bottom-20 -right-20" style={{ background: 'var(--acc2)' }} />
       <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="glass rounded-3xl p-8 w-full max-w-sm text-center relative">
-        <div className="w-16 h-16 mx-auto rounded-2xl btn-grad flex items-center justify-center mb-4">
-          <Lock size={28} />
-        </div>
-        <h1 className="text-xl font-bold">AI Key Vault</h1>
+        <img src="./img/haru-sleep.png" alt="Haru" className="w-28 h-28 mx-auto rounded-3xl floaty mb-2" />
+        <h1 className="text-xl font-bold grad-text">Haru AI</h1>
         <p className="text-sm mt-1 mb-6" style={{ color: 'var(--text2)' }}>
-          {t('ใส่ PIN เพื่อปลดล็อกคลังคีย์ของคุณ', 'Enter your PIN to unlock the vault')}
+          {t('น้องฮารุเฝ้าคลังคีย์ให้หลับปุยอยู่ — ใส่ PIN เพื่อปลดล็อก', 'Haru is guarding your keys — enter your PIN to unlock')}
         </p>
         <input
           type="password"

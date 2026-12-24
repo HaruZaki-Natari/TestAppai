@@ -95,27 +95,27 @@ jobs:
           ls -la android/app/build/outputs/apk/release/ || true
           "$BT/zipalign" -f -p 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned-release.apk
           "$BT/apksigner" sign --ks .keystore/release.keystore --ks-key-alias aikeyvault \
-            --ks-pass pass:aikeyvault --key-pass pass:aikeyvault --out AIKeyVault.apk aligned-release.apk
-          "$BT/apksigner" verify AIKeyVault.apk
-          cp android/app/build/outputs/apk/debug/app-debug.apk AIKeyVault-debug.apk || true
-          ls -la AIKeyVault*.apk
+            --ks-pass pass:aikeyvault --key-pass pass:aikeyvault --out HaruAI.apk aligned-release.apk
+          "$BT/apksigner" verify HaruAI.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk HaruAI-debug.apk || true
+          ls -la HaruAI*.apk
 
       - name: Publish to GitHub Releases (แท็ก apk-latest)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete apk-latest --yes --cleanup-tag || true
-          gh release create apk-latest AIKeyVault.apk AIKeyVault-debug.apk \
+          gh release create apk-latest HaruAI.apk HaruAI-debug.apk \
             --prerelease \
             --target "$GITHUB_SHA" \
             --title "AI Key Vault — APK ล่าสุด (Latest APK)" \
             --notes "## 📲 ดาวน์โหลด APK
 
-          ดาวน์โหลดไฟล์ **AIKeyVault.apk** ด้านล่าง แล้วเปิดติดตั้งบนมือถือ Android ได้เลย
+          ดาวน์โหลดไฟล์ **HaruAI.apk** ด้านล่าง แล้วเปิดติดตั้งบนมือถือ Android ได้เลย
           (หากเครื่องถาม ให้อนุญาต \"ติดตั้งแอปจากแหล่งที่ไม่รู้จัก\" สำหรับแอปที่ใช้เปิดไฟล์)
 
-          - \`AIKeyVault.apk\` — ตัวจริง (signed release) แนะนำ
-          - \`AIKeyVault-debug.apk\` — สำรอง (debug build)
+          - \`HaruAI.apk\` — ตัวจริง (signed release) แนะนำ
+          - \`HaruAI-debug.apk\` — สำรอง (debug build)
 
           build อัตโนมัติจาก commit \`$GITHUB_SHA\`"
 
@@ -123,8 +123,8 @@ jobs:
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: AIKeyVault-APK
+          name: HaruAI-APK
           path: |
-            AIKeyVault.apk
-            AIKeyVault-debug.apk
+            HaruAI.apk
+            HaruAI-debug.apk
           if-no-files-found: warn

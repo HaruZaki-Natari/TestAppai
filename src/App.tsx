@@ -76,9 +76,9 @@ export default function App() {
       <img src="./img/app-icon.png" alt="logo" className={`${compact ? 'w-8 h-8' : 'w-10 h-10'} rounded-[30%] shadow-lg`} />
       {!compact && (
         <div>
-          <div className="font-bold leading-tight grad-text text-lg">AI Key Vault</div>
+          <div className="font-bold leading-tight grad-text text-lg">Haru AI</div>
           <div className="text-[11px]" style={{ color: 'var(--text2)' }}>
-            Keys · Agents · Plugins · MCP
+            ผู้ช่วย AI ส่วนตัว · Keys · Agents
           </div>
         </div>
       )}
@@ -156,7 +156,7 @@ export default function App() {
                 </button>
                 <div className="px-2 flex items-center justify-between">
                   {quickToggles}
-                  <span className="text-[10px]" style={{ color: 'var(--text2)' }}>v2.3.0</span>
+                  <span className="text-[10px]" style={{ color: 'var(--text2)' }}>v2.4.0</span>
                 </div>
               </div>
             </aside>
@@ -165,7 +165,7 @@ export default function App() {
             <div className="flex-1 min-w-0">
               <header className="lg:hidden sticky top-0 z-40 glass border-x-0 border-t-0 rounded-none px-4 py-3 flex items-center justify-between" style={{ background: 'color-mix(in srgb, var(--bg) 82%, transparent)' }}>
                 <Logo compact />
-                <div className="font-bold grad-text">AI Key Vault</div>
+                <div className="font-bold grad-text">Haru AI</div>
                 <div className="flex items-center gap-1.5">
                   {quickToggles}
                   <button onClick={() => setMenuOpen(true)} className="p-2 rounded-lg glass" title={t('เมนูทั้งหมด', 'All pages')}>

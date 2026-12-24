@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "AI Key Vault — ศูนย์รวม API Key ของ AI ทุกค่าย + Plugins (รวมถึง GitHub และสร้างเองได้) + MCP + AI Chat พร้อม build เป็น APK",
+  "description": "Haru AI — ผู้ช่วย AI ส่วนตัวสุดน่ารัก: คลัง API Key + Agents + Plugins + MCP + AI Chat พร้อม build เป็น APK",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
