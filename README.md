@@ -2,7 +2,7 @@
 
 <img src="assets/splash.png" alt="Haru AI banner" width="100%" />
 
-# 🐰 Haru AI v4.1
+# 🐰 Haru AI v4.3
 
 **ผู้ช่วย AI ส่วนตัวครบวงจรบนมือถือ — แชท AI · ทีม AI หลายโมเดลคุยกันเอง · เอเจนต์ · คลังคีย์ · ปลั๊กอิน · MCP · สตูดิโอภาพ · GitHub Studio**
 *All-in-one personal AI assistant for Android — AI chat · multi-model AI teams · agents · key vault · plugins · MCP · image studio · GitHub studio*
@@ -24,6 +24,7 @@
 - **หลายบทสนทนาไม่จำกัด** — จัดการได้ครบในลิ้นชัก: **กดค้างหรือปุ่ม 3 จุด** → เปลี่ยนชื่อ / ปักหมุดไว้บนสุด / เลือกหลายอันแล้วลบรวด / ส่งออกเป็นไฟล์ Markdown / ลบ (มีระบบยืนยันกันพลาด) พร้อม**ช่องค้นหาบทสนทนา** (ค้นจากชื่อและเนื้อหา) และแสดงวันที่/จำนวนข้อความใต้ชื่อ
 - **เลือกโมเดลง่าย ๆ** — ปุ่ม **Model ▾** ข้างล่างช่องพิมพ์ รวมทุกคีย์ที่ใส่ไว้ทั้งหมด + โหมดฟรีไม่ใช้คีย์ (Pollinations) พร้อมปุ่มดึงรายชื่อโมเดลอัตโนมัติและแคชไว้ในเครื่อง
 - **เมนูแนบไฟล์แบบ bottom sheet** — ถ่ายรูปจากกล้อง / รูปภาพ (ย่อรูปใหญ่อัตโนมัติก่อนส่ง ประหยัดเน็ต) / เอกสาร-ไฟล์ข้อความ (txt, md, โค้ด, PDF สำหรับ Gemini) / ไฟล์อะไรก็ได้
+- **ปุ่มคัดลอกข้อความของตัวเอง** — ทุกข้อความที่คุณพิมพ์มีปุ่มกดคัดลอกเล็ก ๆ ติดไว้ (มองเห็นตลอด กดง่ายบนมือถือ) เอาไปวางแชทอื่นได้ทันที
 - **ข้อความ/โค้ดยาว ๆ พับเป็นชิป "Text"** อัตโนมัติ — แตะเพื่อขยาย ทำให้แชทไม่โหลดนานไม่แล็ก
 - **โชว์ความเร็ว tok/s** ท้ายทุกคำตอบ, **จุด "ฮารุกำลังคิด..."** ระหว่างรอ, ปุ่มส่งอีกครั้งเมื่อเน็ตหลุดกลางคัน, ตัดบริบทเก่าอัตโนมัติในแชทยาว ๆ
 - **Run settings ครบเครื่อง**: System instructions, Temperature, Top-P, Max tokens, Stop sequences, Structured outputs (JSON), Thinking level, Grounding with Google Search (พร้อมแหล่งอ้างอิงกดเปิดได้), Safety settings, อ่านคำตอบออกเสียงอัตโนมัติ
@@ -40,9 +41,12 @@
 - ปุ่ม **"สร้างทีมตัวอย่าง 3 คน"** คลิกเดียวได้ทีมพร้อมใช้
 
 ## 🤖 3. เอเจนต์อัตโนมัติ (Agents)
-- **เลือกเอเจนต์ในหน้าแชทได้เลย** — กด **Agent ▾** → การ์ดเอเจนต์สวย ๆ ให้เลือก พร้อมชิปเอเจนต์ที่ใช้อยู่เหนือช่องพิมพ์
+- **ใช้ง่ายแตะเดียวจบ สไตล์ Antigravity** — กด **Agent ▾** → แตะชื่อผู้ช่วยคนเดียว เปิดใช้ทันทีพร้อมรันอัตโนมัติ ไม่ต้องตั้งค่าหลายอย่างให้วุ่นวาย
+- **เอเจนต์ทำงานอิสระเต็มที่** — GitHub Builder Agent **อ่านไฟล์ไหนก็ได้ใน repo, ดูโครงสร้างโปรเจกต์ทั้งหมด, สร้าง/แก้/ลบไฟล์, เปิด issue** ครบชุด สำรวจก่อนแก้เสมอ ไม่ตอบว่า "ทำไม่ได้" ทั้งที่เครื่องมือทำได้
+- **ตอบเรียบร้อยแบบผู้ช่วยมือโปร** — ทุกเอเจนต์ลงมือทำจริง → ตรวจสอบผล → สรุปเป็น Markdown มีหัวข้อ/ลิสต์/บล็อกโค้ด อ่านง่าย
+- **ปุ่ม "ทำต่อให้เสร็จ"** ใต้คำตอบเอเจนต์ + **max steps 12** — สั่งงานยาว ๆ ต่อเนื่องได้ไม่สะดุด
 - **เอเจนต์สำเร็จรูป 5 ตัว**: Code Agent (เขียน/รันโค้ด) · Research Agent (วิจัย/ยิง API) · GitHub Builder Agent (สร้าง repo/ไฟล์/issue จริง) · Data & API Agent (MCP/คำนวณ/ตาราง) · Planner Agent (วางแผน/โน้ต) + **สร้างเอเจนต์เองไม่จำกัด** (ชื่อ ภาพ บุคลิก ชุดเครื่องมือ สิทธิ์)
-- **เครื่องมือที่เอเจนต์ใช้ได้จริง**: เครื่องคิดเลข, รัน JavaScript ใน sandbox, เรียก HTTP API ใดก็ได้, อ่าน/เขียนโน้ต, สร้าง GitHub repo / เขียนไฟล์ / เปิด issue, เรียกเครื่องมือ MCP
+- **เครื่องมือที่เอเจนต์ใช้ได้จริง**: เครื่องคิดเลข, รัน JavaScript ใน sandbox, เรียก HTTP API ใดก็ได้, อ่าน/เขียนโน้ต, GitHub ครบชุด (ดู repo / ดูโครงสร้างไฟล์ / อ่านไฟล์ / สร้าง repo / เขียน-แก้-ลบไฟล์ / เปิด issue), เรียกเครื่องมือ MCP
 - **โหมดรัน 2 แบบ** สลับได้ในหน้าแชท: "ถามก่อนรัน" (ปลอดภัย — มีปุ่ม Approve/Reject สำหรับ tool อันตราย) และ "รันอัตโนมัติ — ไม่ต้องถาม" (เดิมชื่อ Turbo)
 - **ใช้ได้ทุกผู้ให้บริการ** — มีคีย์ Gemini = function calling เต็มรูปแบบ / ไม่มี = โหมดสั่งเครื่องมือแบบข้อความอัตโนมัติ ทุกเจ้าจึงใช้ MCP และปลั๊กอินของแอปได้เหมือนกันหมด
 - แสดง **Execution trace สดในแชท** ทุกขั้น (คิด/เรียก tool/ผลลัพธ์/retry/หยุดได้) + ประวัติการรัน
@@ -73,12 +77,13 @@
 
 ## 🔐 8. ความปลอดภัย & ข้อมูล
 - **PIN + ลายนิ้วมือล็อกแอป**, เข้ารหัสคีย์ AES-GCM ในเครื่อง — ข้อมูลทุกอย่างเก็บในเครื่องคุณเอง ไม่ง้อเซิร์ฟเวอร์กลาง
-- **บัญชี & สำรองข้อมูล**: สถานะ Guest เตือนชัดเจน (ไม่ล็อกอิน = ข้อมูลอยู่ในเครื่อง ลบแอปหาย) + **สำรองข้อมูลทั้งแอปเป็นไฟล์ JSON / กู้คืนจากไฟล์** ใช้ได้จริง 100% + ช่องใส่ Google OAuth Client ID เตรียมไว้ต่อยอดซิงก์ Google Drive
+- **เข้าสู่ระบบด้วย Google ในลิ้นชักเมนู** — ปุ่มท้ายลิ้นชักข้างปุ่มเปลี่ยนภาษา ล็อกอินเสร็จตรงนั้นกลายเป็น**โปรไฟล์บัญชี** (ชื่อ + อีเมล + อวาตาร์) แตะเพื่อจัดการ/สำรองข้อมูล/ออกจากระบบ
+- **บัญชี & สำรองข้อมูล**: สถานะ Guest เตือนชัดเจน (ไม่ล็อกอิน = ข้อมูลอยู่ในเครื่อง ลบแอปหาย) + **สำรองข้อมูลทั้งแอปเป็นไฟล์ JSON / กู้คืนจากไฟล์** ใช้ได้จริง 100% + ช่องใส่ Google OAuth Client ID เตรียมไว้ต่อยอดซิงก์ Google Drive เต็มรูปแบบ
 - **ตรวจสอบอัปเดตในแอป** — แจ้งเตือนเมื่อมี APK ใหม่พร้อมปุ่มดาวน์โหลด
 - สถิติการใช้งานต่อคีย์ (จำนวนครั้ง/ตัวอักษร), รองรับสองภาษา ไทย/อังกฤษ ทั้งแอป
 
 ## ⚡ 9. ความลื่นและเร็ว
-- โหลดหน้าแบบ lazy, ข้อความแชทจำผล render (memo), หน่วง UI ระหว่างสตรีม, ตัด backdrop-blur ทั้งหมด, ตัดบริบทเก่าอัตโนมัติ, บีบอัดรูปก่อนส่ง, แคชรายชื่อโมเดล, โฟกัสช่องพิมพ์ทันทีที่เปิดแอป
+- โหลดหน้าแบบ lazy, ข้อความแชทจำผล render (memo), หน่วง UI ระหว่างสตรีม, ตัด backdrop-blur ทั้งหมด, ตัดบริบทเก่าอัตโนมัติ, บีบอัดรูปก่อนส่ง, แคชรายชื่อโมเดล, โฟกัสช่องพิมพ์ทันทีที่เปิดแอป, ปุ่มยุบตัวนุ่มนวลเมื่อแตะ (tap feedback), smooth scroll ทั้งแอป
 
 ---
 
@@ -89,6 +94,7 @@
 - **Unlimited conversations** with full management in the drawer: **long-press or 3-dot button** → rename / pin to top / multi-select & bulk delete / export as Markdown / delete (with confirm), plus a **conversation search** (titles and content) and date/message-count subtitles
 - **Easy model picking** — a **Model ▾** button under the input gathers every configured key plus the free keyless mode (Pollinations), with auto model-list fetching cached on device
 - **Attachment bottom sheet** — camera photo / images (auto-shrunk before sending to save data) / documents & text files (txt, md, code, PDF on Gemini) / any file
+- **Copy your own messages** — every message you type has a small always-visible copy button, ready to paste into any other chat
 - **Long messages/code auto-collapse into a "Text" chip** — tap to expand, keeping chats fast and lag-free
 - **tok/s speed readout** on every answer, cute "Haru is thinking..." dots, retry button when the network drops mid-answer, automatic trimming of old context in long chats
 - **Full run settings**: system instructions, temperature, top-p, max tokens, stop sequences, structured JSON output, thinking level, **Google Search grounding with clickable sources**, safety presets, auto text-to-speech
@@ -105,9 +111,12 @@
 - One-tap **"create sample team of 3"** to get started
 
 ## 🤖 3. Autonomous agents
-- **Pick agents right inside chat** — tap **Agent ▾** for beautiful agent cards, with the active agent chip shown above the input
+- **One-tap agent activation, Antigravity style** — tap **Agent ▾**, tap an assistant's name, done — agent mode on with auto-run, no fiddly setup
+- **Agents work with full freedom** — the GitHub Builder Agent can **read any file in a repo, explore the whole project tree, create/edit/delete files and open issues** — it always inspects before changing and never claims it "can't read files"
+- **Neat, professional answers** — every agent acts first, verifies results, then replies in clean Markdown with headings, bullet lists and fenced code
+- **"Continue" button** under agent answers + **12 max steps** — long tasks run through without stopping midway
 - **5 built-in agents**: Code · Research · GitHub Builder (creates real repos/files/issues) · Data & API (MCP, math, tables) · Planner — plus **unlimited custom agents** (name, avatar, persona, tools, permissions)
-- **Real tools**: calculator, sandboxed JavaScript execution, any HTTP API, notes read/write, GitHub repo/file/issue creation, MCP tools
+- **Real tools**: calculator, sandboxed JavaScript execution, any HTTP API, notes read/write, full GitHub suite (repos / file tree / read files / create / edit / delete / issues), MCP tools
 - **Two run modes** switchable in chat: "Ask before running" (safe — Approve/Reject dialogs for dangerous tools) and "Auto-run — no asking" (formerly called Turbo)
 - **Works with every provider** — Gemini keys get full native function calling; without one, a prompt-based tool protocol kicks in automatically, so **every provider can use the app's MCP and plugins**
 - **Live execution trace** in chat (thinking / tool calls / results / retries / stoppable) plus run history
@@ -138,12 +147,13 @@
 
 ## 🔐 8. Security & data
 - **PIN + fingerprint app lock**, AES-GCM key encryption — everything stays on your device, no cloud server required
-- **Account & backup**: clear Guest-mode warning (no sign-in = data is local, uninstalling wipes it) + **full-app JSON backup & restore** that really works + a Google OAuth Client ID field ready for future Google Drive sync
+- **Sign in with Google from the drawer** — a button at the bottom of the 3-line menu, right next to the language toggle; after signing in it becomes your **account profile** (name + email + avatar) with manage/back-up/sign-out actions
+- **Account & backup**: clear Guest-mode warning (no sign-in = data is local, uninstalling wipes it) + **full-app JSON backup & restore** that really works + a Google OAuth Client ID field ready for full Google Drive sync
 - **In-app update checker** — notifies when a new APK is available with a download button
 - Per-key usage statistics, fully bilingual Thai/English UI
 
 ## ⚡ 9. Speed & smoothness
-- Lazy-loaded pages, memoized chat bubbles, throttled streaming UI, zero backdrop-blur, automatic context trimming, image compression before upload, cached model lists, instant input focus on launch
+- Lazy-loaded pages, memoized chat bubbles, throttled streaming UI, zero backdrop-blur, automatic context trimming, image compression before upload, cached model lists, instant input focus on launch, soft tap feedback and smooth scrolling everywhere
 
 ---
 
