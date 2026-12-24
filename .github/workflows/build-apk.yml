@@ -1,0 +1,124 @@
+name: Build Android APK
+
+# Build APK อัตโนมัติทุกครั้งที่ push โค้ด แล้วอัปโหลดไปที่ Releases แท็ก apk-latest
+on:
+  push:
+    branches: ['**']
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Add Android platform (Capacitor)
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: |
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          yes | sdkmanager --licenses > /dev/null || true
+
+      - name: App icon & manifest tweaks
+        run: |
+          if [ -f assets/icon.png ]; then npx --yes @capacitor/assets@3 generate --android || true; fi
+          sed -i 's#<application#<application android:usesCleartextTraffic="true"#' android/app/src/main/AndroidManifest.xml || true
+
+      - name: Restore keystore cache (ลายเซ็นเดิม อัปเดตทับได้)
+        uses: actions/cache@v4
+        with:
+          path: .keystore/release.keystore
+          key: ai-key-vault-keystore-v1
+
+      - name: Generate keystore (ถ้ายังไม่มี)
+        run: |
+          mkdir -p .keystore
+          if [ ! -f .keystore/release.keystore ]; then
+            keytool -genkeypair -v -keystore .keystore/release.keystore -alias aikeyvault \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass aikeyvault -keypass aikeyvault \
+              -dname "CN=AI Key Vault, OU=Mobile, O=HaruZaki, C=TH"
+          fi
+
+      - name: Build APKs (release + debug)
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease assembleDebug --no-daemon
+
+      - name: Sign release APK
+        run: |
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          "$BT/zipalign" -f -p 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned-release.apk
+          "$BT/apksigner" sign --ks .keystore/release.keystore --ks-key-alias aikeyvault \
+            --ks-pass pass:aikeyvault --key-pass pass:aikeyvault --out AIKeyVault.apk aligned-release.apk
+          "$BT/apksigner" verify AIKeyVault.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk AIKeyVault-debug.apk || true
+          ls -la AIKeyVault*.apk
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIKeyVault-APK
+          path: |
+            AIKeyVault.apk
+            AIKeyVault-debug.apk
+          if-no-files-found: warn
+
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: "AI Key Vault — APK ล่าสุด (Latest APK)"
+          prerelease: true
+          body: |
+            ## 📲 ดาวน์โหลด APK
+
+            ดาวน์โหลดไฟล์ **AIKeyVault.apk** ด้านล่าง แล้วเปิดติดตั้งบนมือถือ Android ได้เลย
+            (หากเครื่องถาม ให้อนุญาต "ติดตั้งแอปจากแหล่งที่ไม่รู้จัก" สำหรับเบราว์เซอร์/ไฟล์ที่ใช้เปิด)
+
+            - `AIKeyVault.apk` — ตัวจริง (signed release) แนะนำ
+            - `AIKeyVault-debug.apk` — สำรอง (debug build)
+
+            build อัตโนมัติจาก commit `${{ github.sha }}`
+          files: |
+            AIKeyVault.apk
+            AIKeyVault-debug.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
