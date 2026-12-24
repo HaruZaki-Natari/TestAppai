@@ -44,8 +44,8 @@ jobs:
       - name: ติดตั้งปลั๊กอิน native Haru (ตัวเลือกบัญชี Google จากเครื่อง)
         run: |
           mkdir -p android/app/src/main/java/com/haruzaki/aikeyvault
-          cp native/android/HaruAccountPlugin.java android/app/src/main/java/com/haruzaki/aikeyvault/HaruAccountPlugin.java
-          cp native/android/MainActivity.java android/app/src/main/java/com/haruzaki/aikeyvault/MainActivity.java
+          cp native/HaruAccountPlugin.java android/app/src/main/java/com/haruzaki/aikeyvault/HaruAccountPlugin.java
+          cp native/MainActivity.java android/app/src/main/java/com/haruzaki/aikeyvault/MainActivity.java
           ls -la android/app/src/main/java/com/haruzaki/aikeyvault/
 
       - name: Generate adaptive app icons & splash (ไอค่อนเต็มกรอบ)
