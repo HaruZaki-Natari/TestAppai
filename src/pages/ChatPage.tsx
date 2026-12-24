@@ -491,18 +491,16 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     downloadFile(`${(conv.title || 'chat').replace(/[^\w\u0E00-\u0E7F -]/g, '').slice(0, 40) || 'chat'}.md`, md, 'text/markdown');
   };
 
-  if (!conv) return null;
-
-  // ---------- จัดกลุ่มบทสนทนาตามวัน ----------
-  const dayLabel = (ts: number) => {
-    const d = new Date(ts); const now = new Date();
-    const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-    const diff = (startOf(now) - startOf(d)) / 86400000;
-    if (diff <= 0) return t('วันนี้', 'Today');
-    if (diff === 1) return t('เมื่อวาน', 'Yesterday');
-    return t('ก่อนหน้านี้', 'Earlier');
-  };
+  // ---------- จัดกลุ่มบทสนทนาตามวัน (hooks ต้องมาก่อน early return เสมอ) ----------
   const groupedConvs = useMemo(() => {
+    const dayLabel = (ts: number) => {
+      const d = new Date(ts); const now = new Date();
+      const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+      const diff = (startOf(now) - startOf(d)) / 86400000;
+      if (diff <= 0) return lang === 'th' ? 'วันนี้' : 'Today';
+      if (diff === 1) return lang === 'th' ? 'เมื่อวาน' : 'Yesterday';
+      return lang === 'th' ? 'ก่อนหน้านี้' : 'Earlier';
+    };
     const groups: { label: string; items: typeof conversations }[] = [];
     for (const c of conversations) {
       const ts = c.messages[c.messages.length - 1]?.ts ?? c.updatedAt ?? c.createdAt;
@@ -511,8 +509,9 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
       if (g) g.items.push(c); else groups.push({ label, items: [c] });
     }
     return groups;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversations, lang]);
+
+  if (!conv) return null;
 
   const TASKS: { id: TaskKind; icon: React.ReactNode; label: string; desc: string }[] = [
     { id: 'auto', icon: <Zap size={14} />, label: 'Auto', desc: t('เลือกให้เหมาะกับงานอัตโนมัติ', 'Auto-routes your task') },
