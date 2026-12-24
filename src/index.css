@@ -275,14 +275,13 @@ body {
   to { transform: translateY(12px); opacity: 1; }
 }
 
-/* ===== น้องฮารุมาสคอตต์ (พื้นดำสนิท → blend screen = โปร่งใสเนียน ๆ) ===== */
+/* ===== น้องฮารุมาสคอตต์ (ภาพโปร่งใสจริง ตัดพื้นหลังแล้ว) ===== */
 .haru-sprite {
-  mix-blend-mode: screen;
   image-rendering: auto;
   user-select: none;
   -webkit-user-drag: none;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35));
 }
-[data-theme='light'] .haru-sprite { mix-blend-mode: normal; border-radius: 14px; }
 
 .haru-bob { animation: haruBob 2.6s ease-in-out infinite; }
 @keyframes haruBob {
