@@ -2,7 +2,7 @@
 
 <img src="assets/splash.png" alt="Haru AI banner" width="100%" />
 
-# 🐰 Haru AI v4.3
+# 🐰 Haru AI v4.4
 
 **ผู้ช่วย AI ส่วนตัวครบวงจรบนมือถือ — แชท AI · ทีม AI หลายโมเดลคุยกันเอง · เอเจนต์ · คลังคีย์ · ปลั๊กอิน · MCP · สตูดิโอภาพ · GitHub Studio**
 *All-in-one personal AI assistant for Android — AI chat · multi-model AI teams · agents · key vault · plugins · MCP · image studio · GitHub studio*
@@ -28,6 +28,7 @@
 - **ข้อความ/โค้ดยาว ๆ พับเป็นชิป "Text"** อัตโนมัติ — แตะเพื่อขยาย ทำให้แชทไม่โหลดนานไม่แล็ก
 - **โชว์ความเร็ว tok/s** ท้ายทุกคำตอบ, **จุด "ฮารุกำลังคิด..."** ระหว่างรอ, ปุ่มส่งอีกครั้งเมื่อเน็ตหลุดกลางคัน, ตัดบริบทเก่าอัตโนมัติในแชทยาว ๆ
 - **Run settings ครบเครื่อง**: System instructions, Temperature, Top-P, Max tokens, Stop sequences, Structured outputs (JSON), Thinking level, Grounding with Google Search (พร้อมแหล่งอ้างอิงกดเปิดได้), Safety settings, อ่านคำตอบออกเสียงอัตโนมัติ
+- **เรนเดอร์ Markdown เต็มรูปแบบ** — คำตอบ AI แสดงสวยงามอ่านง่ายแบบแอปชั้นนำ: หัวข้อตัวหนา, ลิสต์มีจุด, โค้ดในบรรทัดเป็นชิป, ตาราง, blockquote, ลิงก์กดได้ (เดิมโชว์ ### ดิบ ๆ — แก้แล้วทั้งแชทปกติและห้องทีม AI)
 - **บล็อกโค้ดมีพรีวิว HTML ในตัว** + คัดลอก/ดาวน์โหลด, ส่งออกแชทเป็น Markdown, แชร์คำตอบเป็นการ์ดรูปภาพ
 - **โหมดเทียบ 2 โมเดล (Compare)** — ถามครั้งเดียว ยิง 2 โมเดลพร้อมกัน แล้วโหวตตัวที่ชอบ
 - **สั่งงานพิเศษ**: ค้นเว็บ / เขียนโค้ด / เจนภาพจากข้อความ (ฟรี) — เลือกได้ในเมนู Model ▾
@@ -98,6 +99,7 @@
 - **Long messages/code auto-collapse into a "Text" chip** — tap to expand, keeping chats fast and lag-free
 - **tok/s speed readout** on every answer, cute "Haru is thinking..." dots, retry button when the network drops mid-answer, automatic trimming of old context in long chats
 - **Full run settings**: system instructions, temperature, top-p, max tokens, stop sequences, structured JSON output, thinking level, **Google Search grounding with clickable sources**, safety presets, auto text-to-speech
+- **Full Markdown rendering** — AI answers are beautifully typeset like the flagship apps: bold headings, bulleted lists, inline-code chips, tables, blockquotes, clickable links (previously raw ### was shown — now fixed in both normal chat and AI Team rooms)
 - Code blocks with **built-in HTML preview**, copy/download, Markdown export, share answers as image cards
 - **Compare mode** — one prompt, two models side by side, vote for your favorite
 - Task shortcuts: web search / coding / free text-to-image — all in the Model ▾ menu

@@ -4,6 +4,8 @@
 // ข้อความยาวพับเป็นชิป Text, โชว์ token/วิ, บีบอัดรูปอัตโนมัติ, ส่งต่อเมื่อพลาด =====
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import {
   AlertCircle, BookOpen, Bot, Brain, Camera, Check, ChevronDown, CircleStop, Columns2, Copy,
   Crown, Download, ExternalLink, Eye, FileJson, FileText, FolderOpen, Globe, Image as ImageIcon,
@@ -1363,7 +1365,7 @@ function TypingDots() {
   );
 }
 
-const RichContent = memo(function RichContent({ text }: { text: string }) {
+export const RichContent = memo(function RichContent({ text }: { text: string }) {
   const parts = useMemo(() => {
     const out: { type: 'text' | 'code'; lang?: string; content: string }[] = [];
     const regex = /```(\w*)\n?([\s\S]*?)```/g;
@@ -1382,7 +1384,20 @@ const RichContent = memo(function RichContent({ text }: { text: string }) {
     <div className="space-y-2">
       {parts.map((p, i) =>
         p.type === 'text' ? (
-          <div key={i} className="whitespace-pre-wrap break-words">{p.content}</div>
+          p.content.trim() ? (
+            <div key={i} className="md-body">
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                components={{
+                  a: ({ href, children }) => (
+                    <a href={href} target="_blank" rel="noreferrer">{children}</a>
+                  ),
+                }}
+              >
+                {p.content}
+              </ReactMarkdown>
+            </div>
+          ) : null
         ) : (
           <CodeBlock key={i} lang={p.lang ?? ''} code={p.content} />
         ),

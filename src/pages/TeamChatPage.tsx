@@ -11,6 +11,7 @@ import { KEYLESS_PROVIDER } from '../providers';
 import { chatStream, ghCreateRepo, ghWriteFile } from '../api';
 import { hapticOk, hapticTap, openExternal } from '../haruFeatures';
 import { Btn, Card, Field, Input, Modal, Select, Spinner, TextArea, ConfirmBtn, useToast } from '../components/ui';
+import { RichContent } from './ChatPage';
 
 const MEMBER_COLORS = ['#7d7ff6', '#5aa7c7', '#4cae8c', '#d3a24a', '#d66a80', '#8b5cf6'];
 
@@ -463,7 +464,7 @@ function TeamBubble({ m }: { m: TeamMessage }) {
       </span>
       <div className={`max-w-[88%] min-w-0 rounded-2xl px-4 py-2.5 text-[14px] leading-relaxed ${m.error ? 'border border-red-400/50 text-red-300' : ''}`} style={{ background: 'var(--card-solid)', border: m.error ? undefined : '1px solid var(--border)' }}>
         <div className="text-[10px] font-bold mb-1" style={{ color: m.color ?? 'var(--acc2)' }}>{m.authorName}</div>
-        <div className="whitespace-pre-wrap break-words">{m.content}</div>
+        {m.error ? <div className="whitespace-pre-wrap break-words">{m.content}</div> : <RichContent text={m.content} />}
       </div>
     </motion.div>
   );
