@@ -428,13 +428,14 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
       const sysAuto =
         (conv.systemPrompt.trim() ? conv.systemPrompt.trim() + '\n' : '') +
         memorySystem().map((m) => m.content).join('\n') +
-        '\nYou are Haru. ตอบภาษาของผู้ใช้ด้วย Markdown เรียบร้อย กระชับ. คุณมีเครื่องมือที่เชื่อมต่อกับบัญชีผู้ใช้จริงและเรียกใช้ได้ทันที (GitHub ของผู้ใช้ โน้ต เครื่องคิดเลข ฯลฯ) — เมื่อผู้ใช้ขอสิ่งที่เครื่องมือทำได้ ให้เรียกเครื่องมือแล้วทำให้จริง อย่าตอบว่าทำไม่ได้. งานเขียน/ลบ ระบบจะถามผู้ใช้เพื่ออนุญาตก่อนเสมอ. ถ้าไม่ต้องใช้เครื่องมือก็ตอบตามปกติได้เลย' +
+        '\nYou are Haru. ตอบภาษาของผู้ใช้ด้วย Markdown เรียบร้อย กระชับ. คุณมีเครื่องมือที่เชื่อมต่อกับบัญชีผู้ใช้จริงและเรียกใช้ได้ทันที (GitHub ของผู้ใช้ โน้ต เครื่องคิดเลข ฯลฯ) — เมื่อผู้ใช้ขอสิ่งที่เครื่องมือทำได้ ให้เรียกเครื่องมือแล้วทำให้จริง อย่าตอบว่าทำไม่ได้. เมื่องานคือการสร้าง/แก้โค้ดหรือไฟล์ ให้ลงมือเขียนจริงด้วยเครื่องมือ github_write_file ทีละไฟล์จนงานเสร็จ ห้ามหยุดแค่อ่านไฟล์แล้วสรุปเฉย ๆ และห้ามตอบว่า "จะทำให้" — ให้ทำเลยจนจบงาน แล้วค่อยสรุป. งานเขียน/ลบ ระบบจะถามผู้ใช้เพื่ออนุญาตก่อนเสมอ (ยกเว้นผู้ใช้เปิด Auto-run ไว้). ถ้าไม่ต้องใช้เครื่องมือก็ตอบตามปกติได้เลย' +
         (conv.githubRepo ? `\nGitHub repo เป้าหมายของแชทนี้: ${conv.githubRepo.owner}/${conv.githubRepo.repo} branch ${conv.githubRepo.branch} — ใช้ repo/branch นี้เป็นหลักเสมอ` : '');
       const histAuto = [...baseMessages, userMsg]
         .filter((m) => !m.error && m.content)
         .slice(-10)
         .map((m) => ({ role: m.role, content: m.content }));
       const traceAuto: AgentTraceLine[] = [];
+      const spdAuto: 'ask' | 'auto' = conv.agentSpeed ?? 'ask'; // ใช้สปีดเดียวกับโหมดเอเจนต์ — 'auto' = ลงมือเองไม่ต้องกดอนุญาตทีละครั้ง
       const ctrlAuto = new AbortController();
       abortRef.current = ctrlAuto;
       const onEvAuto = (e: AgentEvent) => {
@@ -451,21 +452,21 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
         if (useProvider.kind === 'gemini' && useKey) {
           const r = await runGeminiAgentLoop({
             input: userContent, key: useKey, model: fbModel.startsWith('gemini') ? fbModel : 'gemini-2.5-flash', baseUrl: useBase,
-            system: sysAuto, thinking: agentCfg.thinking, maxSteps: 5, toolNames: toolNamesAuto, ctx: ctxAuto,
-            onEvent: onEvAuto, approve: askApprove, autoApproveTools: [], signal: ctrlAuto.signal, retries: 2,
+            system: sysAuto, thinking: agentCfg.thinking, maxSteps: 10, toolNames: toolNamesAuto, ctx: ctxAuto,
+            onEvent: onEvAuto, approve: askApprove, autoApproveTools: spdAuto === 'auto' ? toolNamesAuto : [], signal: ctrlAuto.signal, retries: 2,
           });
           ansAuto = r.answer; stoppedAuto = r.stopped;
         } else {
           const r = await runOpenAIAgentLoop({
             input: userContent, history: histAuto, provider: useProvider, key: useKey, baseUrl: useBase, model: fbModel,
-            system: sysAuto, maxSteps: 5, toolNames: toolNamesAuto, ctx: ctxAuto,
-            onEvent: onEvAuto, approve: askApprove, autoApproveTools: [], signal: ctrlAuto.signal,
+            system: sysAuto, maxSteps: 10, toolNames: toolNamesAuto, ctx: ctxAuto,
+            onEvent: onEvAuto, approve: askApprove, autoApproveTools: spdAuto === 'auto' ? toolNamesAuto : [], signal: ctrlAuto.signal,
           });
           ansAuto = r.answer; stoppedAuto = r.stopped;
         }
         abortRef.current = null;
         updateConvMessage(conv.id, aiId, {
-          content: stoppedAuto ? t('หยุดการทำงานโดยผู้ใช้', 'Stopped by user') : (ansAuto.trim() || t('(ไม่มีข้อความตอบกลับ)', '(empty response)')),
+          content: stoppedAuto ? t('หยุดการทำงานโดยผู้ใช้', 'Stopped by user') : (ansAuto.trim() || t('ฮารุทำงานแล้วแต่โมเดลไม่ยอมสรุปเป็นข้อความ — ผลลัพธ์จากเครื่องมืออยู่ด้านบน กด Continue ให้ทำงานหรือสรุปต่อได้เลย', 'Haru ran the tools but the model returned no summary — results are above; press Continue to keep going')),
           agentTrace: [...traceAuto],
           ...(fallbackNote ? { fallbackNote } : {}),
         });
@@ -1544,6 +1545,9 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
               {mcpServers.map((s) => (
                 <ToggleRow key={s.id} icon={<Plug size={14} />} label={`MCP: ${s.name}`} desc={s.url} checked={!disabledConns.includes('mcp') && s.enabled !== false} onChange={() => toggleConn('mcp')} />
               ))}
+              {anyConnOn && (
+                <ToggleRow icon={<Zap size={14} />} label={t('ลงมือเอง (Auto-run)', 'Auto-run (hands-on)')} desc={t('ให้ฮารุเขียนไฟล์/commit ได้เลย ไม่ต้องกดอนุญาตทีละครั้ง', 'Let Haru write files & commit without asking each time')} checked={(conv.agentSpeed ?? 'ask') === 'auto'} onChange={() => updateConversation(conv.id, { agentSpeed: (conv.agentSpeed ?? 'ask') === 'auto' ? 'ask' : 'auto' })} />
+              )}
               {pluginInstances.filter((i) => i.defId !== 'github' && i.enabled).map((i) => (
                 <ToggleRow key={i.id} icon={<Layers size={14} />} label={i.name ?? i.defId} desc={t('ปลั๊กอินที่ติดตั้งไว้', 'Installed plugin')} checked={!disabledConns.includes(`plugin:${i.id}`)} onChange={() => toggleConn(`plugin:${i.id}`)} />
               ))}
