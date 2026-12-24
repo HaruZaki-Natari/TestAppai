@@ -393,6 +393,9 @@ html { scroll-behavior: smooth; }
   border: 1px solid var(--border);
 }
 .md-body pre { overflow-x: auto; }
+.md-body pre code { background: transparent; border: none; padding: 0; font-size: 1em; }
+.md-body img { max-width: 100%; border-radius: 12px; }
+.md-body ul ul, .md-body ol ol, .md-body ul ol, .md-body ol ul { margin-top: 0.22em; }
 .md-body blockquote {
   border-left: 3px solid var(--acc1);
   padding: 0.2em 0 0.2em 0.9em;

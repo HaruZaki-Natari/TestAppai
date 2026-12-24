@@ -35,6 +35,14 @@ export const PROVIDERS: ProviderDef[] = [
     freeTier: true,
   },
   {
+    id: 'tokenrouter', name: 'TokenRouter', vendor: 'TokenRouter', kind: 'openai',
+    color: '#22d3ee', gradient: 'linear-gradient(135deg,#06b6d4,#8b5cf6)', icon: 'route',
+    keyHint: 'API Key จากหน้า console/token ของ TokenRouter (สมัครแล้วมีเครดิตฟรี)',
+    baseUrl: 'https://api.tokenrouter.com/v1', docsUrl: 'https://www.tokenrouter.com/console/token',
+    models: ['MiniMax-M3', 'openai/gpt-5.4-mini', 'openai/gpt-5.5-pro', 'anthropic/claude-opus-4.8', 'google/gemini-3.5-flash', 'deepseek/deepseek-v4-pro', 'qwen/qwen3.7-plus', 'x-ai/grok-4.3'],
+    freeTier: true,
+  },
+  {
     id: 'groq', name: 'Groq', vendor: 'Groq', kind: 'openai',
     color: '#f55036', gradient: 'linear-gradient(135deg,#f55036,#f59e0b)', icon: 'bolt',
     keyHint: 'ขึ้นต้นด้วย gsk_', keyPrefix: 'gsk_',
@@ -144,6 +152,7 @@ export const KEYLESS_PROVIDER: ProviderDef = {
 
 // AI ตัวท็อปที่คุย "ในแอป" ได้จริง 100% ผ่าน API — ไม่ต้องเปิดเว็บ (ทุกเจ้าใช้ MCP/ปลั๊กอิน/เอเจนต์ของเราได้)
 export const IN_APP_AI: { name: string; providerId: string; desc: string; color: string; free?: boolean }[] = [
+  { name: 'TokenRouter — 300+ โมเดลในคีย์เดียว', providerId: 'tokenrouter', desc: 'เกตเวย์รวมทุกค่าย GPT/Claude/Gemini/DeepSeek/Qwen — สมัครรับเครดิตฟรี แล้ววางคีย์จากหน้า console/token ใช้ได้ทันที', color: '#22d3ee', free: true },
   { name: 'Meta Llama 3.3 70B', providerId: 'groq', desc: 'Llama ของ Meta ผ่าน Groq — คีย์ฟรีและเร็วมากชนิดติดจรวด', color: '#a3e635', free: true },
   { name: 'Claude', providerId: 'anthropic', desc: 'ตระกูล Claude จาก Anthropic — ใส่คีย์แล้วคุยในแอปได้เลย', color: '#d97757' },
   { name: 'ChatGPT', providerId: 'openai', desc: 'GPT-4o / GPT รุ่นต่าง ๆ จาก OpenAI คุยในแอป', color: '#10a37f' },
@@ -165,6 +174,11 @@ export interface FreeKeyGuide {
 }
 
 export const FREE_KEY_GUIDES: FreeKeyGuide[] = [
+  {
+    providerId: 'tokenrouter', name: 'TokenRouter', color: '#22d3ee', url: 'https://www.tokenrouter.com/console/token',
+    th: 'สมัครแล้วรับเครดิตฟรี — คีย์เดียวใช้ได้ 300+ โมเดลดัง (GPT, Claude, Gemini, DeepSeek, Qwen) ไม่มีค่าธรรมเนียมแพลตฟอร์ม ข้อมูลไม่ถูกเก็บ (zero retention)',
+    en: 'Free credits on signup — one key for 300+ top models (GPT, Claude, Gemini, DeepSeek, Qwen), no platform fee, zero data retention.',
+  },
   {
     providerId: 'gemini', name: 'Google Gemini', color: '#4285f4', url: 'https://aistudio.google.com/app/apikey',
     th: 'ฟรีและแรงที่สุดในกลุ่ม Free Tier — ได้โควตา Gemini 2.5 Flash ใช้ทุกวัน แค่ล็อกอิน Google แล้วกด Create API Key',

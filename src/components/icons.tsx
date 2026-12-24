@@ -1,7 +1,7 @@
 // ===== ชุดไอคอน SVG ของแอป (แทนอิโมจิทั้งหมด — คมชัดทุกขนาด) =====
 import {
   Aperture, Asterisk, Atom, Blocks, Box, Cloud, Database, Github, Gift, Globe, Handshake,
-  Hexagon, Layers, Mountain, Network, PartyPopper, Rocket, Smile, Sparkles, Telescope,
+  Hexagon, Layers, Mountain, Network, PartyPopper, Rocket, Route, Smile, Sparkles, Telescope,
   Waves, Wrench, Zap, Bot, Code2, Plug, MessageSquare, type LucideIcon,
 } from 'lucide-react';
 import type { ProviderDef } from '../types';
@@ -25,6 +25,7 @@ const PROVIDER_ICONS: Record<string, LucideIcon> = {
   box: Box,
   wrench: Wrench,
   gift: Gift,
+  route: Route,
 };
 
 export function ProviderMark({ provider, size = 44 }: { provider: Pick<ProviderDef, 'gradient' | 'icon' | 'name'>; size?: number }) {
