@@ -112,6 +112,7 @@ export interface Settings {
   theme: 'dark' | 'light';
   accent: string; // violet | cyan | emerald | rose | amber
   agent: AgentSettings;
+  useBiometric: boolean; // ปลดล็อกด้วยลายนิ้วมือ/ใบหน้า (แทน PIN)
 }
 
 export interface AgentTraceLine {
@@ -119,6 +120,11 @@ export interface AgentTraceLine {
   text: string;
   toolName?: string;
 }
+
+export interface CompareSide { label: string; model: string; text: string; error?: boolean }
+export interface CompareData { a: CompareSide; b: CompareSide; vote?: 'a' | 'b' }
+export interface MemoryItem { id: string; text: string; createdAt: number }
+export interface UsageStat { requests: number; chars: number; last: number }
 
 export interface ChatMessage {
   id: string;
@@ -130,6 +136,9 @@ export interface ChatMessage {
   error?: boolean;
   groundings?: { title: string; uri: string }[]; // แหล่งอ้างอิงจาก Google Search grounding
   images?: string[]; // รูปที่แนบไปกับข้อความ (data URL) สำหรับโมเดล vision
+  fileNames?: string[]; // ชื่อไฟล์ที่แนบ (ข้อความ/PDF)
+  imageUrl?: string; // รูปที่ AI เจนให้ในแชท
+  compare?: CompareData; // ผลเทียบ 2 โมเดล
   agentTrace?: AgentTraceLine[]; // สถานะระหว่างทำงานของเอเจนต์ (แสดงในหน้าแชท)
 }
 

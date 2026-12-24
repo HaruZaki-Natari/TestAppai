@@ -1,23 +1,43 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Bot, Blocks, Github, Grid3x3, Image as ImageIcon, KeyRound, LayoutDashboard,
-  MessagesSquare, Moon, Network, Settings as SettingsIcon, Sun,
+  MessagesSquare, Moon, Network, Search as SearchIcon, Settings as SettingsIcon, Sun,
 } from 'lucide-react';
 import { useVault } from './store';
 import { useT } from './i18n';
 import { ACCENTS } from './providers';
-import { Modal, ToastProvider, type PageId } from './components/ui';
+import { Modal, Spinner, ToastProvider, useToast, type PageId } from './components/ui';
+import CommandPalette from './components/CommandPalette';
+import { checkForUpdate } from './haruFeatures';
 import LockScreen from './components/LockScreen';
-import Dashboard from './pages/Dashboard';
-import KeysPage from './pages/KeysPage';
-import PluginsPage from './pages/PluginsPage';
-import McpPage from './pages/McpPage';
-import ChatPage from './pages/ChatPage';
-import AgentsPage from './pages/AgentsPage';
-import GitHubStudioPage from './pages/GitHubStudioPage';
-import ImageStudioPage from './pages/ImageStudioPage';
-import SettingsPage from './pages/SettingsPage';
+
+// โหลดหน้าแบบ lazy — เปิดแอปเร็วขึ้นมาก (แต่ละหน้าโหลดเมื่อเปิดใช้จริงเท่านั้น)
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const KeysPage = lazy(() => import('./pages/KeysPage'));
+const PluginsPage = lazy(() => import('./pages/PluginsPage'));
+const McpPage = lazy(() => import('./pages/McpPage'));
+const ChatPage = lazy(() => import('./pages/ChatPage'));
+const AgentsPage = lazy(() => import('./pages/AgentsPage'));
+const GitHubStudioPage = lazy(() => import('./pages/GitHubStudioPage'));
+const ImageStudioPage = lazy(() => import('./pages/ImageStudioPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+
+// แจ้งเตือนเมื่อมี APK เวอร์ชันใหม่ (เช็กวันละครั้ง เงียบ ๆ)
+function UpdateNotifier() {
+  const toast = useToast();
+  const t = useT();
+  useEffect(() => {
+    const st = useVault.getState();
+    if (Date.now() - st.lastUpdateCheck < 86400000) return;
+    useVault.setState({ lastUpdateCheck: Date.now() });
+    checkForUpdate(st.installedAt)
+      .then((u) => { if (u.available) toast(t('มี Haru AI เวอร์ชันใหม่แล้ว — ดาวน์โหลดได้ที่หน้า Settings', 'A new Haru AI version is available — download it in Settings'), 'info'); })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return null;
+}
 
 const NAV: { id: PageId; icon: typeof LayoutDashboard; th: string; en: string }[] = [
   { id: 'dashboard', icon: LayoutDashboard, th: 'ภาพรวม', en: 'Overview' },
@@ -36,6 +56,14 @@ export default function App() {
   const t = useT();
   const [page, setPage] = useState<PageId>('dashboard');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen((v) => !v); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const settings = useVault((s) => s.settings);
   const setSettings = useVault((s) => s.setSettings);
   const locked = useVault((s) => s.locked);
@@ -70,6 +98,7 @@ export default function App() {
     imagestudio: <ImageStudioPage />,
     settings: <SettingsPage />,
   };
+  // (หน้าทั้งหมดโหลดแบบ lazy — เปิดแอปเร็วขึ้นมาก)
 
   const Logo = ({ compact }: { compact?: boolean }) => (
     <div className="flex items-center gap-3">
@@ -111,6 +140,8 @@ export default function App() {
         <div className="orb w-80 h-80 top-1/3 -right-28" style={{ background: 'var(--acc2)' }} />
         <div className="orb w-72 h-72 -bottom-20 left-1/4" style={{ background: 'var(--acc1)', opacity: 0.14 }} />
 
+        <UpdateNotifier />
+        <CommandPalette open={paletteOpen && !locked} onClose={() => setPaletteOpen(false)} go={go} />
         {locked ? (
           <LockScreen />
         ) : (
@@ -156,7 +187,7 @@ export default function App() {
                 </button>
                 <div className="px-2 flex items-center justify-between">
                   {quickToggles}
-                  <span className="text-[10px]" style={{ color: 'var(--text2)' }}>v2.4.0</span>
+                  <span className="text-[10px]" style={{ color: 'var(--text2)' }}>v3.0.0</span>
                 </div>
               </div>
             </aside>
@@ -168,6 +199,9 @@ export default function App() {
                 <div className="font-bold grad-text">Haru AI</div>
                 <div className="flex items-center gap-1.5">
                   {quickToggles}
+                  <button onClick={() => setPaletteOpen(true)} className="p-2 rounded-lg glass" title={t('ค้นหาคำสั่ง (Ctrl+K)', 'Command palette (Ctrl+K)')}>
+                    <SearchIcon size={15} />
+                  </button>
                   <button onClick={() => setMenuOpen(true)} className="p-2 rounded-lg glass" title={t('เมนูทั้งหมด', 'All pages')}>
                     <Grid3x3 size={15} />
                   </button>
@@ -183,7 +217,9 @@ export default function App() {
                     exit={{ opacity: 0, y: -6 }}
                     transition={{ duration: 0.16, ease: 'easeOut' }}
                   >
-                    {pages[page]}
+                    <Suspense fallback={<div className="py-24 flex justify-center"><Spinner size={26} /></div>}>
+                      {pages[page]}
+                    </Suspense>
                   </motion.div>
                 </AnimatePresence>
               </main>

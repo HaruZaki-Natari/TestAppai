@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type {
   AgentDef, AgentRun, ApiKeyEntry, ChatMessage, Conversation, CustomPluginDef,
-  GeneratedImage, McpServerEntry, NoteItem, PluginInstance, ProviderDef, Settings,
+  GeneratedImage, McpServerEntry, MemoryItem, NoteItem, PluginInstance, ProviderDef, Settings, UsageStat,
 } from './types';
 import { DEFAULT_AGENT_SETTINGS, DEFAULT_GEN_PARAMS } from './types';
 import { PROVIDERS, KEYLESS_PROVIDER } from './providers';
@@ -34,6 +34,10 @@ interface VaultStore {
   pin?: { hash: string; salt: string };
   locked: boolean;
   unlockedKeys: Record<string, string>; // id -> plaintext (อยู่ในหน่วยความจำเท่านั้น)
+  memories: MemoryItem[]; // สิ่งที่ฮารุจำเกี่ยวกับผู้ใช้ (เก็บในเครื่องเท่านั้น)
+  usage: Record<string, UsageStat>; // สถิติการใช้งานต่อคีย์ ('free' = โหมดไม่ใช้คีย์)
+  installedAt: number; // เวลาที่ติดตั้ง/เริ่มใช้เวอร์ชันนี้ (ใช้เช็กอัปเดต)
+  lastUpdateCheck: number;
 
   // keys
   addKey: (e: Omit<ApiKeyEntry, 'id' | 'createdAt'>) => Promise<string>;
@@ -85,6 +89,10 @@ interface VaultStore {
 
   enablePin: (pin: string) => Promise<void>;
   unlock: (pin: string) => Promise<boolean>;
+  unlockBiometric: () => void;
+  addMemory: (text: string) => void;
+  removeMemory: (id: string) => void;
+  bumpUsage: (keyId: string, chars: number) => void;
   removePin: (pin: string) => Promise<boolean>;
   lockNow: () => void;
 
@@ -101,7 +109,7 @@ export const useVault = create<VaultStore>()(
       customPlugins: [],
       pluginInstances: [],
       mcpServers: [],
-      settings: { lang: 'th', theme: 'dark', accent: 'violet', agent: { ...DEFAULT_AGENT_SETTINGS } },
+      settings: { lang: 'th', theme: 'dark', accent: 'violet', agent: { ...DEFAULT_AGENT_SETTINGS }, useBiometric: false },
       chat: [],
       conversations: [],
       activeConvId: null,
@@ -112,6 +120,21 @@ export const useVault = create<VaultStore>()(
       pin: undefined,
       locked: false,
       unlockedKeys: {},
+      memories: [],
+      usage: {},
+      installedAt: Date.now(),
+      lastUpdateCheck: 0,
+      unlockBiometric: () => set({ locked: false }),
+      addMemory: (text) =>
+        set((s) => (s.memories.some((mm) => mm.text === text)
+          ? {}
+          : { memories: [{ id: uid(), text, createdAt: Date.now() }, ...s.memories].slice(0, 50) })),
+      removeMemory: (id) => set((s) => ({ memories: s.memories.filter((mm) => mm.id !== id) })),
+      bumpUsage: (keyId, chars) =>
+        set((s) => {
+          const u = s.usage[keyId] ?? { requests: 0, chars: 0, last: 0 };
+          return { usage: { ...s.usage, [keyId]: { requests: u.requests + 1, chars: u.chars + chars, last: Date.now() } } };
+        }),
 
       // ---------- API KEYS ----------
       addKey: async (e) => {
@@ -458,7 +481,15 @@ export const useVault = create<VaultStore>()(
         settings: s.settings,
         pin: s.pin,
         chat: s.chat.slice(-60),
-        conversations: s.conversations.slice(-40).map((c) => ({ ...c, messages: c.messages.slice(-60) })),
+        conversations: s.conversations.slice(-40).map((c) => ({
+          ...c,
+          // ตัดรูป base64 ออกจากการบันทึก (ตัวการแล็กอันดับหนึ่ง) — รูปยังแสดงในแชทระหว่างเปิดแอป
+          messages: c.messages.slice(-60).map((mm) => (mm.images ? { ...mm, images: undefined } : mm)),
+        })),
+        memories: s.memories,
+        usage: s.usage,
+        installedAt: s.installedAt,
+        lastUpdateCheck: s.lastUpdateCheck,
         activeConvId: s.activeConvId,
         agents: s.agents,
         runs: s.runs.slice(0, 10).map((r) => ({ ...r, steps: r.steps.slice(-30), status: r.status === 'running' ? 'cancelled' : r.status })),

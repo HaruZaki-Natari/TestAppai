@@ -1,7 +1,7 @@
 // ===== หน้าจอล็อกด้วย PIN =====
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Lock, ShieldCheck } from 'lucide-react';
+import { Fingerprint, ShieldCheck } from 'lucide-react';
 import { useVault } from '../store';
 import { useT } from '../i18n';
 import { Btn } from './ui';
@@ -9,6 +9,27 @@ import { Btn } from './ui';
 export default function LockScreen() {
   const t = useT();
   const unlock = useVault((s) => s.unlock);
+  const unlockBiometric = useVault((s) => s.unlockBiometric);
+  const useBiometric = useVault((s) => s.settings.useBiometric);
+  const [bioAvailable, setBioAvailable] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const { BiometricAuth } = await import('@aparajita/capacitor-biometric-auth');
+        const r = await BiometricAuth.checkBiometry();
+        setBioAvailable(!!r.isAvailable);
+      } catch { setBioAvailable(false); }
+    })();
+  }, []);
+
+  const bioUnlock = async () => {
+    try {
+      const { BiometricAuth } = await import('@aparajita/capacitor-biometric-auth');
+      await BiometricAuth.authenticate({ reason: 'ปลดล็อก Haru AI', allowDeviceCredential: true });
+      unlockBiometric();
+    } catch { /* ผู้ใช้ยกเลิก — ใช้ PIN ตามปกติ */ }
+  };
   const [pin, setPin] = useState('');
   const [err, setErr] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -49,6 +70,11 @@ export default function LockScreen() {
         <Btn onClick={submit} disabled={busy || pin.length < 4} className="w-full mt-4">
           <ShieldCheck size={16} /> {t('ปลดล็อก', 'Unlock')}
         </Btn>
+        {useBiometric && bioAvailable && (
+          <Btn variant="soft" onClick={bioUnlock} className="w-full mt-2">
+            <Fingerprint size={16} /> {t('ปลดล็อกด้วยลายนิ้วมือ / ใบหน้า', 'Unlock with fingerprint / face')}
+          </Btn>
+        )}
         <p className="text-[11px] mt-4" style={{ color: 'var(--text2)' }}>
           {t('คีย์ถูกเข้ารหัสด้วย AES-GCM 256 บนเครื่องของคุณ', 'Keys are AES-GCM 256 encrypted on your device')}
         </p>

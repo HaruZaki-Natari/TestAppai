@@ -1,11 +1,12 @@
 // ===== หน้าตั้งค่า: ธีม, ภาษา, PIN, สำรองข้อมูล =====
 import { useRef, useState } from 'react';
-import { Bot, Download, Github, Info, Lock, Moon, Palette, Save, ShieldCheck, Sun, Trash2, TriangleAlert, Unlock, Upload } from 'lucide-react';
+import { Bot, Download, Github, Info, Lock, Moon, Palette, Save, ShieldCheck, Sun, Trash2, TriangleAlert, Unlock, Upload, Brain, RefreshCw, Fingerprint, BarChart3, CloudDownload, Plus, X } from 'lucide-react';
 import { useVault, providerById } from '../store';
 import type { ThinkingLevel } from '../types';
 import { useT } from '../i18n';
 import { ACCENTS } from '../providers';
 import { encryptWithPassword, decryptWithPassword } from '../crypto';
+import { checkForUpdate, openExternal } from '../haruFeatures';
 import {
   Btn, Card, ConfirmBtn, Field, Input, Modal, SectionTitle, Select, downloadFile, useToast,
 } from '../components/ui';
@@ -27,6 +28,14 @@ export default function SettingsPage() {
   const setAgentSettings = useVault((s) => s.setAgentSettings);
   const allKeys = useVault((s) => s.keys);
   const customProviders = useVault((s) => s.customProviders);
+  const memories = useVault((s) => s.memories);
+  const addMemory = useVault((s) => s.addMemory);
+  const removeMemory = useVault((s) => s.removeMemory);
+  const usage = useVault((s) => s.usage);
+  const installedAt = useVault((s) => s.installedAt);
+  const [memInput, setMemInput] = useState('');
+  const [updateInfo, setUpdateInfo] = useState<{ checked: boolean; available: boolean; url: string; updatedAt: number } | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const geminiKeys = allKeys.filter((k) => providerById(k.providerId, customProviders)?.kind === 'gemini');
 
   const [pinModal, setPinModal] = useState<'set' | 'remove' | null>(null);
@@ -223,6 +232,99 @@ export default function SettingsPage() {
         </p>
       </Card>
 
+      {/* ===== ความจำของฮารุ (Memory) ===== */}
+      <Card className="p-4 space-y-3">
+        <div className="font-semibold text-sm flex items-center gap-2"><Brain size={15} style={{ color: 'var(--acc1)' }} /> {t('ความจำของฮารุ (Memory)', 'Haru memory')}</div>
+        <p className="text-xs" style={{ color: 'var(--text2)' }}>
+          {t('ทุกอย่างที่ฮารุจำไว้จะถูกใช้ประกอบการตอบในทุกแชท — เก็บอยู่ในเครื่องคุณเท่านั้น กดไอคอนสมองบนข้อความในแชทเพื่อเพิ่มได้เช่นกัน', 'Everything Haru remembers is used in every chat — stored only on your device. You can also tap the brain icon on any chat message to add more.')}
+        </p>
+        <div className="flex gap-2">
+          <Input value={memInput} onChange={(e) => setMemInput(e.target.value)} placeholder={t('เช่น ฉันชอบตอบเป็นภาษาไทยง่าย ๆ', 'e.g. I prefer simple Thai answers')} className="flex-1"
+            onKeyDown={(e) => { if (e.key === 'Enter' && memInput.trim()) { addMemory(memInput.trim()); setMemInput(''); } }} />
+          <Btn small onClick={() => { if (memInput.trim()) { addMemory(memInput.trim()); setMemInput(''); } }}><Plus size={13} /></Btn>
+        </div>
+        {memories.length === 0 ? (
+          <div className="text-[11px]" style={{ color: 'var(--text2)' }}>{t('ยังไม่มีความจำ — ลองเพิ่มดูสิ', 'No memories yet — add one!')}</div>
+        ) : (
+          <div className="space-y-1.5">
+            {memories.map((mm) => (
+              <div key={mm.id} className="glass rounded-xl px-3 py-2 flex items-center gap-2 text-xs">
+                <Brain size={12} style={{ color: 'var(--acc2)' }} className="shrink-0" />
+                <span className="flex-1 min-w-0 break-words">{mm.text}</span>
+                <button onClick={() => removeMemory(mm.id)} className="text-red-400 shrink-0"><X size={13} /></button>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      {/* ===== ปลดล็อกด้วยลายนิ้วมือ ===== */}
+      <Card className="p-4 flex items-center gap-3">
+        <Fingerprint size={18} style={{ color: 'var(--acc2)' }} className="shrink-0" />
+        <div className="flex-1 min-w-0">
+          <div className="text-sm font-semibold">{t('ปลดล็อกด้วยลายนิ้วมือ / ใบหน้า', 'Unlock with fingerprint / face')}</div>
+          <div className="text-[11px]" style={{ color: 'var(--text2)' }}>{t('ใช้แทน PIN ได้บนเครื่องที่รองรับ (PIN ยังใช้ได้เสมอ)', 'Use instead of PIN on supported devices (PIN always works)')}</div>
+        </div>
+        <button
+          onClick={() => setSettings({ useBiometric: !settings.useBiometric })}
+          className="w-11 h-6 rounded-full p-0.5 transition-colors duration-200 shrink-0"
+          style={{ background: settings.useBiometric ? 'var(--acc1)' : 'rgba(148,163,184,0.35)' }}
+        >
+          <div className="w-5 h-5 rounded-full bg-white shadow-md transition-transform duration-200" style={{ transform: settings.useBiometric ? 'translateX(20px)' : 'translateX(0)' }} />
+        </button>
+      </Card>
+
+      {/* ===== สถิติการใช้งาน ===== */}
+      <Card className="p-4 space-y-2">
+        <div className="font-semibold text-sm flex items-center gap-2"><BarChart3 size={15} style={{ color: 'var(--acc1)' }} /> {t('สถิติการใช้งาน', 'Usage stats')}</div>
+        {Object.keys(usage).length === 0 ? (
+          <div className="text-[11px]" style={{ color: 'var(--text2)' }}>{t('ยังไม่มีการใช้งาน — เริ่มแชทแล้วสถิติจะขึ้นที่นี่', 'No usage yet — start chatting and stats will appear here')}</div>
+        ) : (
+          <div className="space-y-1.5">
+            {Object.entries(usage).map(([keyId, u]) => {
+              const k = allKeys.find((x) => x.id === keyId);
+              const name = keyId === 'free' ? t('โหมดฟรี (ไม่ใช้คีย์)', 'Free (keyless)') : k?.label ?? t('คีย์ที่ถูกลบ', 'Deleted key');
+              return (
+                <div key={keyId} className="glass rounded-xl px-3 py-2 flex items-center gap-2 text-xs">
+                  <span className="flex-1 truncate">{name}</span>
+                  <span className="font-mono text-[11px]" style={{ color: 'var(--text2)' }}>
+                    {u.requests} {t('ครั้ง', 'req')} · ~{Math.round(u.chars / 4).toLocaleString()} tokens
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Card>
+
+      {/* ===== อัปเดตแอป ===== */}
+      <Card className="p-4 space-y-3">
+        <div className="font-semibold text-sm flex items-center gap-2"><CloudDownload size={15} style={{ color: 'var(--acc1)' }} /> {t('อัปเดตแอป', 'App update')}</div>
+        <div className="text-xs" style={{ color: 'var(--text2)' }}>
+          Haru AI v3.0.0 · {t('ติดตั้งเมื่อ', 'Installed')} {new Date(installedAt).toLocaleDateString()}
+        </div>
+        <Btn small variant="soft" disabled={checkingUpdate} onClick={async () => {
+          setCheckingUpdate(true);
+          try {
+            const u = await checkForUpdate(installedAt);
+            setUpdateInfo({ checked: true, ...u });
+            if (!u.available) toast(t('ใช้เวอร์ชันล่าสุดอยู่แล้ว!', 'You are on the latest version!'));
+          } catch (e) { toast((e as Error).message, 'error'); }
+          setCheckingUpdate(false);
+        }}>
+          <RefreshCw size={13} /> {t('ตรวจสอบอัปเดต', 'Check for updates')}
+        </Btn>
+        {updateInfo?.available && (
+          <div className="rounded-xl px-3 py-2.5 text-xs space-y-2" style={{ background: 'color-mix(in srgb, var(--acc2) 12%, transparent)', border: '1px solid var(--border)' }}>
+            <div className="font-semibold">{t('มีเวอร์ชันใหม่พร้อมดาวน์โหลด!', 'New version ready to download!')}</div>
+            <div className="flex gap-2">
+              <Btn small onClick={() => openExternal(updateInfo.url)}><CloudDownload size={13} /> {t('ดาวน์โหลดเลย', 'Download now')}</Btn>
+              <Btn small variant="ghost" onClick={() => { navigator.clipboard?.writeText(updateInfo.url); toast(t('คัดลอกลิงก์แล้ว', 'Link copied')); }}>{t('คัดลอกลิงก์', 'Copy link')}</Btn>
+            </div>
+          </div>
+        )}
+      </Card>
+
       {/* อันตราย */}
       <Card className="p-5 space-y-3">
         <div className="font-semibold text-sm text-red-400 flex items-center gap-2"><TriangleAlert size={14} /> {t('พื้นที่อันตราย', 'Danger zone')}</div>
@@ -238,7 +340,7 @@ export default function SettingsPage() {
       <Card className="p-5 space-y-2">
         <div className="font-semibold text-sm flex items-center gap-2"><Info size={14} style={{ color: 'var(--acc2)' }} /> {t('เกี่ยวกับแอป', 'About')}</div>
         <div className="text-xs space-y-1" style={{ color: 'var(--text2)' }}>
-          <p><b className="grad-text">Haru AI</b> v2.4.0 — {t('ผู้ช่วย AI ส่วนตัวสุดน่ารัก — คลังคีย์ + เอเจนต์ + ปลั๊กอิน + MCP + แชท AI ในที่เดียว', 'Your adorable personal AI — key vault + agents + plugins + MCP + chat in one app')}</p>
+          <p><b className="grad-text">Haru AI</b> v3.0.0 — {t('ผู้ช่วย AI ส่วนตัวสุดน่ารัก — คลังคีย์ + เอเจนต์ + ปลั๊กอิน + MCP + แชท AI ในที่เดียว', 'Your adorable personal AI — key vault + agents + plugins + MCP + chat in one app')}</p>
           <p>{t('สร้างด้วย React + TypeScript + Capacitor · เข้ารหัส AES-GCM 256 · ข้อมูลเก็บในเครื่องคุณ 100%', 'Built with React + TypeScript + Capacitor · AES-GCM 256 encryption · 100% local-first')}</p>
           <a href="https://github.com/HaruZaki-Natari/TestAppai" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-[var(--acc2)] transition">
             <Github size={13} /> github.com/HaruZaki-Natari/TestAppai
