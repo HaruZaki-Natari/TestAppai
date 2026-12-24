@@ -1,0 +1,172 @@
+// ===== Tool Definitions + Executor (แยกจาก UI — เพิ่ม tool ใหม่ได้ที่นี่ที่เดียว) =====
+// โครงสร้าง: TOOL_SPECS (นิยามพารามิเตอร์จาก agentsCatalog) + EXECUTORS (ตัวรันจริง) → รวมเป็น AGENT_TOOLS
+import type { McpServerEntry, NoteItem } from '../types';
+import { TOOL_SPECS } from '../agentsCatalog';
+import type { GeminiToolDeclaration } from '../gemini/client';
+import * as api from '../api';
+
+export interface AgentCtx {
+  githubToken?: string;
+  mcpServers: McpServerEntry[];
+  notes: NoteItem[];
+  upsertNote: (title: string, content: string) => void;
+}
+
+export interface AgentToolDef {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+  dangerous?: boolean; // true = ต้องรอผู้ใช้กด Approve/Reject ก่อนรันจริง (แก้ไข/ลบข้อมูลสำคัญ)
+  execute: (args: Record<string, any>, ctx: AgentCtx) => Promise<string>;
+}
+
+// ---------- รัน JavaScript ใน sandbox (Web Worker + timeout 3s) ----------
+function runJsSandbox(code: string): Promise<string> {
+  return new Promise((resolve) => {
+    const workerSrc = `
+      self.onmessage = function() {
+        const logs = [];
+        const console = { log: (...a) => logs.push(a.map(x => typeof x === 'object' ? JSON.stringify(x) : String(x)).join(' ')) };
+        try {
+          const result = (function(console){
+${code}
+          })(console);
+          self.postMessage(logs.join('\\n') + (result !== undefined && result !== null ? '\\n=> ' + (typeof result === 'object' ? JSON.stringify(result) : String(result)) : ''));
+        } catch (e) { self.postMessage('Error: ' + String(e)); }
+      };`;
+    let url = '';
+    try {
+      url = URL.createObjectURL(new Blob([workerSrc], { type: 'text/javascript' }));
+      const w = new Worker(url);
+      const timer = setTimeout(() => {
+        w.terminate();
+        URL.revokeObjectURL(url);
+        resolve('Error: หมดเวลารันโค้ด (3 วินาที)');
+      }, 3000);
+      w.onmessage = (e) => {
+        clearTimeout(timer);
+        w.terminate();
+        URL.revokeObjectURL(url);
+        resolve(String(e.data ?? '(ไม่มี output)').slice(0, 2000) || '(ไม่มี output)');
+      };
+      w.onerror = (e) => {
+        clearTimeout(timer);
+        w.terminate();
+        URL.revokeObjectURL(url);
+        resolve('Error: ' + e.message);
+      };
+      w.postMessage(1);
+    } catch (e) {
+      if (url) URL.revokeObjectURL(url);
+      resolve('Error: ' + (e as Error).message);
+    }
+  });
+}
+
+// ---------- ตัวรันจริงของแต่ละ tool ----------
+// เพิ่ม tool ใหม่: 1) เติมนิยามใน TOOL_SPECS (agentsCatalog.ts)  2) เติม executor ที่นี่
+const EXECUTORS: Record<string, (args: Record<string, any>, ctx: AgentCtx) => Promise<string>> = {
+  calculator: async (args) => {
+    const expr = String(args.expression ?? '');
+    if (!/^[\d\s+\-*/%^().,eE]*$/.test(expr)) return 'Error: นิพจน์มีอักขระที่ไม่อนุญาต';
+    const val = Function('"use strict"; return (' + expr.replace(/\^/g, '**') + ')')();
+    return String(val);
+  },
+  get_datetime: async () => `${new Date().toString()} | ISO: ${new Date().toISOString()}`,
+  run_js: async (args) => runJsSandbox(String(args.code ?? '')),
+  http_request: async (args) => {
+    const method = String(args.method ?? 'GET');
+    const res = await fetch(String(args.url), {
+      method,
+      headers: (args.headers as Record<string, string>) ?? {},
+      body: method === 'GET' || !args.body ? undefined : String(args.body),
+    });
+    const text = await res.text();
+    return `HTTP ${res.status}\n${text.slice(0, 2000)}`;
+  },
+  notes_read: async (args, ctx) => {
+    const q = args.title ? String(args.title).toLowerCase() : null;
+    const list = q ? ctx.notes.filter((n) => n.title.toLowerCase().includes(q)) : ctx.notes;
+    if (!list.length) return 'ยังไม่มีโน้ต';
+    return list.map((n) => `# ${n.title}\n${n.content}`).join('\n\n').slice(0, 3000);
+  },
+  notes_write: async (args, ctx) => {
+    ctx.upsertNote(String(args.title ?? 'Untitled'), String(args.content ?? ''));
+    return `บันทึกโน้ตแล้ว: ${args.title}`;
+  },
+  github_list_repos: async (_args, ctx) => {
+    if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
+    const r = await api.ghRepos(ctx.githubToken);
+    return r.slice(0, 15).map((x: any) => `${x.full_name} ★${x.stargazers_count} — ${x.description ?? ''}`).join('\n');
+  },
+  github_create_repo: async (args, ctx) => {
+    if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
+    const r = await api.ghCreateRepo(ctx.githubToken, {
+      name: String(args.name), description: args.description ? String(args.description) : undefined, private: !!args.private,
+    });
+    return `สร้าง repo สำเร็จ: ${r.html_url}`;
+  },
+  github_write_file: async (args, ctx) => {
+    if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
+    const r = await api.ghWriteFile(ctx.githubToken, String(args.owner), String(args.repo), String(args.path), String(args.content), args.message ? String(args.message) : undefined);
+    return `commit สำเร็จ: ${r.content?.html_url ?? args.path}`;
+  },
+  github_create_issue: async (args, ctx) => {
+    if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
+    const r = await api.ghCreateIssue(ctx.githubToken, String(args.owner), String(args.repo), String(args.title), args.body ? String(args.body) : undefined);
+    return `สร้าง issue สำเร็จ: ${r.html_url}`;
+  },
+  mcp_list_tools: async (_args, ctx) => {
+    if (!ctx.mcpServers.length) return 'ยังไม่ได้ตั้งค่า MCP server';
+    const out: string[] = [];
+    for (const s of ctx.mcpServers.slice(0, 4)) {
+      const init = await api.mcpInitialize(s);
+      const r = await api.mcpListTools(s, init.sessionId);
+      out.push(`${s.name}: ${r.tools?.map((tl) => tl.name).join(', ') || r.message}`);
+    }
+    return out.join('\n');
+  },
+  mcp_call_tool: async (args, ctx) => {
+    const q = String(args.server ?? '').toLowerCase();
+    const s = ctx.mcpServers.find((m) => m.name.toLowerCase().includes(q) && m.enabled !== false);
+    if (!s) return `ไม่พบ MCP server ที่เปิดใช้งาน: ${args.server}`;
+    const toolName = String(args.tool);
+    if (s.toolPerms?.[toolName] === 'block') return `เครื่องมือ ${toolName} ถูกผู้ใช้ปิดไว้ในหน้า MCP — ห้ามเรียก`;
+    return api.mcpCallTool(s, toolName, (args.arguments as Record<string, unknown>) ?? {});
+  },
+};
+
+// ---------- Registry กลาง ----------
+export const AGENT_TOOLS: AgentToolDef[] = TOOL_SPECS.map((s) => ({
+  name: s.name,
+  description: s.description,
+  parameters: s.parameters as Record<string, unknown>,
+  dangerous: s.dangerous,
+  execute:
+    EXECUTORS[s.name] ??
+    (async () => `tool นี้ยังไม่มี executor: ${s.name}`),
+}));
+
+export const getTool = (name: string): AgentToolDef | undefined => AGENT_TOOLS.find((t) => t.name === name);
+
+export const isDangerousTool = (name: string): boolean => !!getTool(name)?.dangerous;
+
+// แปลงเป็น functionDeclarations สำหรับ Gemini
+export function toGeminiDeclarations(names?: string[]): GeminiToolDeclaration[] {
+  return AGENT_TOOLS.filter((t) => !names || names.includes(t.name)).map((t) => ({
+    name: t.name,
+    description: t.description,
+    parameters: t.parameters,
+  }));
+}
+
+// ตัวรัน tool เดียว (ห่อ error ให้เสมอ)
+export async function executeToolByName(name: string, args: Record<string, any>, ctx: AgentCtx): Promise<string> {
+  const tool = getTool(name);
+  if (!tool) return `ไม่รู้จักเครื่องมือ: ${name}`;
+  try {
+    return await tool.execute(args ?? {}, ctx);
+  } catch (e) {
+    return 'Tool error: ' + (e as Error).message;
+  }
+}

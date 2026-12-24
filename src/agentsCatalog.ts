@@ -1,0 +1,211 @@
+import type { AgentDef } from './types';
+
+// ===== นิยามเครื่องมือที่เอเจนต์ใช้ได้ (tool-calling จริง) =====
+export interface ToolSpec {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>; // JSON schema
+  labelTh: string;
+  labelEn: string;
+  dangerous?: boolean;
+}
+
+export const TOOL_SPECS: ToolSpec[] = [
+  {
+    name: 'calculator',
+    description: 'Evaluate a math expression and return the numeric result. Supports + - * / % ^ parentheses and Math functions.',
+    parameters: {
+      type: 'object',
+      properties: { expression: { type: 'string', description: 'Math expression, e.g. (12+5)*3' } },
+      required: ['expression'],
+    },
+    labelTh: 'เครื่องคิดเลข', labelEn: 'Calculator',
+  },
+  {
+    name: 'get_datetime',
+    description: 'Get the current date and time on the user device (ISO string, local timezone).',
+    parameters: { type: 'object', properties: {} },
+    labelTh: 'วันที่/เวลาปัจจุบัน', labelEn: 'Current date & time',
+  },
+  {
+    name: 'run_js',
+    description: 'Execute JavaScript code in a sandbox and return console output and the last expression value. No network or DOM access.',
+    parameters: {
+      type: 'object',
+      properties: { code: { type: 'string', description: 'JavaScript code to run' } },
+      required: ['code'],
+    },
+    labelTh: 'รันโค้ด JavaScript', labelEn: 'Run JavaScript', dangerous: true,
+  },
+  {
+    name: 'http_request',
+    description: 'Call any HTTP REST API and return status + response body (first 2000 chars).',
+    parameters: {
+      type: 'object',
+      properties: {
+        method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
+        url: { type: 'string' },
+        headers: { type: 'object', description: 'Optional headers as key/value' },
+        body: { type: 'string', description: 'Optional request body (JSON string)' },
+      },
+      required: ['method', 'url'],
+    },
+    labelTh: 'เรียก HTTP API', labelEn: 'HTTP request', dangerous: true,
+  },
+  {
+    name: 'notes_read',
+    description: 'Read the user saved notes/knowledge base stored in the app. Returns all notes or one by title.',
+    parameters: {
+      type: 'object',
+      properties: { title: { type: 'string', description: 'Optional note title to read' } },
+    },
+    labelTh: 'อ่านโน้ต/ความรู้', labelEn: 'Read notes',
+  },
+  {
+    name: 'notes_write',
+    description: 'Create or update a note in the app knowledge base.',
+    parameters: {
+      type: 'object',
+      properties: { title: { type: 'string' }, content: { type: 'string' } },
+      required: ['title', 'content'],
+    },
+    labelTh: 'บันทึกโน้ต', labelEn: 'Write note',
+  },
+  {
+    name: 'github_list_repos',
+    description: 'List the user GitHub repositories (requires GitHub connected in the app).',
+    parameters: { type: 'object', properties: {} },
+    labelTh: 'ดูรายการ GitHub repos', labelEn: 'List GitHub repos',
+  },
+  {
+    name: 'github_create_repo',
+    description: 'Create a new GitHub repository for the user (requires GitHub connected).',
+    parameters: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        description: { type: 'string' },
+        private: { type: 'boolean' },
+      },
+      required: ['name'],
+    },
+    labelTh: 'สร้าง GitHub repo', labelEn: 'Create GitHub repo', dangerous: true,
+  },
+  {
+    name: 'github_write_file',
+    description: 'Create or update a file in a GitHub repository (commit). Content is plain text.',
+    parameters: {
+      type: 'object',
+      properties: {
+        owner: { type: 'string' }, repo: { type: 'string' }, path: { type: 'string' },
+        content: { type: 'string' }, message: { type: 'string', description: 'Commit message' },
+      },
+      required: ['owner', 'repo', 'path', 'content'],
+    },
+    labelTh: 'เขียนไฟล์ลง GitHub', labelEn: 'Write file to GitHub', dangerous: true,
+  },
+  {
+    name: 'github_create_issue',
+    description: 'Create an issue in a GitHub repository.',
+    parameters: {
+      type: 'object',
+      properties: {
+        owner: { type: 'string' }, repo: { type: 'string' },
+        title: { type: 'string' }, body: { type: 'string' },
+      },
+      required: ['owner', 'repo', 'title'],
+    },
+    labelTh: 'สร้าง GitHub issue', labelEn: 'Create GitHub issue', dangerous: true,
+  },
+  {
+    name: 'mcp_list_tools',
+    description: 'List tools available on the user configured MCP servers.',
+    parameters: { type: 'object', properties: {} },
+    labelTh: 'ดูเครื่องมือ MCP', labelEn: 'List MCP tools',
+  },
+  {
+    name: 'mcp_call_tool',
+    description: 'Call a tool on a configured MCP server.',
+    parameters: {
+      type: 'object',
+      properties: {
+        server: { type: 'string', description: 'MCP server name' },
+        tool: { type: 'string', description: 'Tool name' },
+        arguments: { type: 'object' },
+      },
+      required: ['server', 'tool'],
+    },
+    labelTh: 'เรียกใช้เครื่องมือ MCP', labelEn: 'Call MCP tool', dangerous: true,
+  },
+];
+
+export const ALL_TOOL_NAMES = TOOL_SPECS.map((t) => t.name);
+
+// ===== เอเจนต์สำเร็จรูป =====
+export const DEFAULT_AGENTS: AgentDef[] = [
+  {
+    id: 'agent-code',
+    name: 'Code Agent',
+    description: 'ผู้ช่วยเขียนโค้ด — คิดเป็นขั้นตอน รัน JavaScript ทดสอบโค้ดได้จริง และอธิบายโค้ด',
+    avatar: './img/agent-code.png',
+    color: '#8b5cf6',
+    systemPrompt:
+      'You are Code Agent, an expert programming assistant. Think step by step. When useful, run JavaScript to verify your code before answering. Answer in the same language the user uses. Format code in fenced blocks with the language name.',
+    tools: ['calculator', 'run_js', 'notes_read', 'notes_write'],
+    permission: 'ask',
+    allowedTools: ['calculator', 'run_js', 'notes_read', 'notes_write'],
+    builtIn: true,
+  },
+  {
+    id: 'agent-research',
+    name: 'Research Agent',
+    description: 'นักวิจัย — ค้นข้อมูลจาก REST API ต่าง ๆ สรุปเป็นประเด็น และบันทึกโน้ตไว้ใช้ต่อ',
+    avatar: './img/agent-research.png',
+    color: '#10b981',
+    systemPrompt:
+      'You are Research Agent. Break the question into sub-questions, gather facts using available tools (http_request, notes), then produce a clear structured summary with key findings. Answer in the same language the user uses.',
+    tools: ['http_request', 'notes_read', 'notes_write', 'get_datetime'],
+    permission: 'ask',
+    allowedTools: ['http_request', 'notes_read', 'notes_write', 'get_datetime'],
+    builtIn: true,
+  },
+  {
+    id: 'agent-github',
+    name: 'GitHub Builder Agent',
+    description: 'ผู้สร้างโปรเจกต์บน GitHub — สร้าง repo เขียนไฟล์โปรเจกต์ และเปิด issue ได้จริงในคำสั่งเดียว',
+    avatar: './img/agent-github.png',
+    color: '#f59e0b',
+    systemPrompt:
+      'You are GitHub Builder Agent. You help the user create real things on GitHub: create repositories, write project files (README, code, configs) and open issues. Plan the file structure first, then create the repo and commit files one by one. Always report the created repo URL. Answer in the same language the user uses.',
+    tools: ['github_list_repos', 'github_create_repo', 'github_write_file', 'github_create_issue', 'notes_read'],
+    permission: 'ask',
+    allowedTools: ['github_list_repos', 'github_create_repo', 'github_write_file', 'github_create_issue', 'notes_read'],
+    builtIn: true,
+  },
+  {
+    id: 'agent-data',
+    name: 'Data & API Agent',
+    description: 'เชื่อมต่อข้อมูล — ยิง API, เรียกเครื่องมือ MCP, คำนวณ และสรุปข้อมูลเป็นตาราง',
+    avatar: './img/agent-data.png',
+    color: '#22d3ee',
+    systemPrompt:
+      'You are Data & API Agent. Fetch data from APIs (http_request) or MCP tools, compute with calculator / run_js, and present results clearly (tables or bullet lists). Answer in the same language the user uses.',
+    tools: ['http_request', 'mcp_list_tools', 'mcp_call_tool', 'calculator', 'run_js'],
+    permission: 'ask',
+    allowedTools: ['http_request', 'mcp_list_tools', 'mcp_call_tool', 'calculator', 'run_js'],
+    builtIn: true,
+  },
+  {
+    id: 'agent-planner',
+    name: 'Planner Agent',
+    description: 'นักวางแผน — แตกเป้าหมายเป็นแผนงานทีละขั้น บันทึกลงโน้ต และติดตามความคืบหน้า',
+    avatar: './img/mascot.png',
+    color: '#f43f5e',
+    systemPrompt:
+      'You are Planner Agent. Turn the user goal into an actionable step-by-step plan with clear milestones. Save plans into notes when asked. Answer in the same language the user uses.',
+    tools: ['notes_read', 'notes_write', 'get_datetime', 'calculator'],
+    permission: 'auto',
+    allowedTools: ['notes_read', 'notes_write', 'get_datetime', 'calculator'],
+    builtIn: true,
+  },
+];

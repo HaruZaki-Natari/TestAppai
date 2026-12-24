@@ -1,0 +1,130 @@
+name: Build Android APK
+
+# Build APK อัตโนมัติทุกครั้งที่ push โค้ด แล้วอัปโหลดไปที่ Releases แท็ก apk-latest
+on:
+  push:
+    branches: ['**']
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Add Android platform (Capacitor)
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Generate adaptive app icons & splash (ไอค่อนเต็มกรอบ)
+        run: npx @capacitor/assets generate --android || echo "icon generation skipped"
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK (ใช้ที่ติดมากับ runner)
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          SDKM="$(command -v sdkmanager || true)"
+          if [ -z "$SDKM" ]; then
+            SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          echo "sdkmanager=$SDKM"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          ls "$ANDROID_HOME/build-tools"
+
+      - name: App icon & manifest tweaks
+        run: |
+          if [ -f assets/icon.png ]; then npx --yes @capacitor/assets@3 generate --android || true; fi
+          sed -i 's#<application#<application android:usesCleartextTraffic="true"#' android/app/src/main/AndroidManifest.xml || true
+
+      - name: Restore keystore cache (ลายเซ็นเดิม อัปเดตทับได้)
+        uses: actions/cache@v4
+        with:
+          path: .keystore/release.keystore
+          key: ai-key-vault-keystore-v1
+
+      - name: Generate keystore (ถ้ายังไม่มี)
+        run: |
+          mkdir -p .keystore
+          if [ ! -f .keystore/release.keystore ]; then
+            keytool -genkeypair -v -keystore .keystore/release.keystore -alias aikeyvault \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass aikeyvault -keypass aikeyvault \
+              -dname "CN=AI Key Vault, OU=Mobile, O=HaruZaki, C=TH"
+          fi
+
+      - name: Build APKs (release + debug)
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease assembleDebug --no-daemon
+
+      - name: Sign release APK
+        run: |
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          ls -la android/app/build/outputs/apk/release/ || true
+          "$BT/zipalign" -f -p 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned-release.apk
+          "$BT/apksigner" sign --ks .keystore/release.keystore --ks-key-alias aikeyvault \
+            --ks-pass pass:aikeyvault --key-pass pass:aikeyvault --out HaruAI.apk aligned-release.apk
+          "$BT/apksigner" verify HaruAI.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk HaruAI-debug.apk || true
+          ls -la HaruAI*.apk
+
+      - name: Publish to GitHub Releases (แท็ก apk-latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete apk-latest --yes --cleanup-tag || true
+          gh release create apk-latest HaruAI.apk HaruAI-debug.apk \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "AI Key Vault — APK ล่าสุด (Latest APK)" \
+            --notes "## 📲 ดาวน์โหลด APK
+
+          ดาวน์โหลดไฟล์ **HaruAI.apk** ด้านล่าง แล้วเปิดติดตั้งบนมือถือ Android ได้เลย
+          (หากเครื่องถาม ให้อนุญาต \"ติดตั้งแอปจากแหล่งที่ไม่รู้จัก\" สำหรับแอปที่ใช้เปิดไฟล์)
+
+          - \`HaruAI.apk\` — ตัวจริง (signed release) แนะนำ
+          - \`HaruAI-debug.apk\` — สำรอง (debug build)
+
+          build อัตโนมัติจาก commit \`$GITHUB_SHA\`"
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: HaruAI-APK
+          path: |
+            HaruAI.apk
+            HaruAI-debug.apk
+          if-no-files-found: warn

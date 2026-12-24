@@ -1,0 +1,584 @@
+// ===== ตัวเชื่อม API จริง: ทดสอบคีย์, แชท AI (AI Studio params), GitHub, ปลั๊กอิน, MCP, Pollinations =====
+import type { CustomAction, CustomPluginDef, GenParams, McpServerEntry, ProviderDef } from './types';
+import { DEFAULT_GEN_PARAMS } from './types';
+
+const rep = (s: string, a: string, b: string) => s.split(a).join(b);
+
+async function httpFetch(url: string, init: RequestInit = {}, timeoutMs = 25000): Promise<Response> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } catch (e: unknown) {
+    const err = e as { name?: string };
+    if (err?.name === 'AbortError') throw new Error('หมดเวลาเชื่อมต่อ · Timeout');
+    throw new Error('เชื่อมต่อไม่ได้ — อาจติด CORS, เครือข่าย หรือเซิร์ฟเวอร์ไม่ตอบสนอง (Connection failed / CORS)');
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function errFromRes(res: Response): Promise<Error> {
+  if (res.status === 429) {
+    return new Error('ติด Rate Limit / โควตา Free Tier (429) — รอสักครู่แล้วลองใหม่ หรือเปลี่ยนคีย์/โมเดล · Rate limit / quota exceeded');
+  }
+  let detail = '';
+  try {
+    const text = await res.text();
+    try {
+      const j = JSON.parse(text);
+      detail = j?.error?.message ?? j?.message ?? text.slice(0, 200);
+    } catch {
+      detail = text.slice(0, 200);
+    }
+  } catch { /* ignore */ }
+  return new Error(`HTTP ${res.status}${detail ? ' — ' + detail : ''}`);
+}
+
+export interface TestResult {
+  ok: boolean;
+  message: string;
+  models?: string[];
+}
+
+// ---------- ทดสอบ API Key + ดึงรายชื่อโมเดล ----------
+export async function testProviderKey(p: ProviderDef, key: string, baseUrlOverride?: string): Promise<TestResult> {
+  const base = (baseUrlOverride || p.baseUrl || '').replace(/\/+$/, '');
+  if (!base) return { ok: false, message: 'ยังไม่ได้ตั้งค่า Base URL · Base URL is not set' };
+  if (p.keyless) {
+    try {
+      const res = await httpFetch(`${base}/models`);
+      if (!res.ok) return { ok: false, message: `HTTP ${res.status}` };
+      const j = await res.json();
+      const models = (Array.isArray(j) ? j : j.data ?? []).map((m: { name?: string; id?: string }) => m.id ?? m.name).filter(Boolean);
+      return { ok: true, message: `พร้อมใช้งาน · Ready (${models.length} โมเดล, ไม่ต้องใช้คีย์)`, models };
+    } catch (e) {
+      return { ok: false, message: (e as Error).message };
+    }
+  }
+  if (!key && !p.local) return { ok: false, message: 'ยังไม่ได้ใส่ API Key · API key is empty' };
+  try {
+    let res: Response;
+    if (p.kind === 'anthropic') {
+      res = await httpFetch(`${base}/v1/models`, {
+        headers: {
+          'x-api-key': key,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+        },
+      });
+    } else if (p.kind === 'gemini') {
+      res = await httpFetch(`${base}/v1beta/models?key=${encodeURIComponent(key)}`);
+    } else {
+      res = await httpFetch(`${base}/models`, { headers: { Authorization: `Bearer ${key}` } });
+    }
+    if (!res.ok) {
+      if (res.status === 401 || res.status === 403)
+        return { ok: false, message: `คีย์ไม่ถูกต้องหรือไม่มีสิทธิ์ (${res.status}) · Invalid API key` };
+      return { ok: false, message: (await errFromRes(res)).message };
+    }
+    const j = await res.json();
+    let models: string[] = [];
+    if (p.kind === 'gemini') {
+      models = (j.models ?? []).map((m: { name: string }) => rep(m.name ?? '', 'models/', '')).filter(Boolean);
+    } else {
+      models = (j.data ?? []).map((m: { id: string }) => m.id).filter(Boolean);
+    }
+    return { ok: true, message: `เชื่อมต่อสำเร็จ · Connected (${models.length} โมเดล)`, models: models.slice(0, 100) };
+  } catch (e) {
+    return { ok: false, message: (e as Error).message };
+  }
+}
+
+// ---------- แชท AI (รองรับค่าแบบ AI Studio เต็มรูปแบบ) ----------
+export interface ChatParams {
+  provider: ProviderDef;
+  key: string;
+  baseUrl?: string;
+  model: string;
+  // content เป็น string ปกติ หรือ array แบบ OpenAI multipart สำหรับแนบรูป (vision)
+  messages: { role: 'user' | 'assistant' | 'system'; content: string | any[] }[];
+  gen?: GenParams;
+}
+
+export interface Grounding {
+  title: string;
+  uri: string;
+}
+
+const safetyMap = (preset: string) => {
+  const threshold = preset === 'relaxed' ? 'BLOCK_ONLY_HIGH' : 'BLOCK_LOW_AND_ABOVE';
+  return ['HARM_CATEGORY_HARASSMENT', 'HARM_CATEGORY_HATE_SPEECH', 'HARM_CATEGORY_SEXUALLY_EXPLICIT', 'HARM_CATEGORY_DANGEROUS_CONTENT'].map(
+    (category) => ({ category, threshold }),
+  );
+};
+
+export async function chatStream(
+  p: ChatParams,
+  onDelta: (t: string) => void,
+  onGroundings?: (g: Grounding[]) => void,
+  onModel?: (model: string) => void,
+): Promise<string> {
+  const gen = p.gen ?? DEFAULT_GEN_PARAMS;
+  const base = (p.baseUrl || p.provider.baseUrl || '').replace(/\/+$/, '');
+  if (!base) throw new Error('ยังไม่ได้ตั้งค่า Base URL');
+
+  // ----- Pollinations: ฟรี ไม่ต้องใช้คีย์ + โมเดล auto (fallback chain อัตโนมัติ) -----
+  if (p.provider.keyless) {
+    const chain =
+      !p.model || p.model === 'auto'
+        ? ['openai-fast', 'openai', 'mistral', 'llama', 'deepseek']
+        : [p.model, 'openai-fast', 'mistral'];
+    let lastErr: Error | null = null;
+    for (const m of chain) {
+      try {
+        const res = await httpFetch(`${base}/openai`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: m, messages: p.messages, stream: true, ...(gen.jsonMode ? { jsonMode: true } : {}) }),
+        }, 120000);
+        if (!res.ok) { lastErr = await errFromRes(res); continue; }
+        const ct = res.headers.get('content-type') ?? '';
+        if (ct.includes('application/json')) {
+          const j = await res.json();
+          const text = j.choices?.[0]?.message?.content ?? '';
+          if (text) { onModel?.(m); onDelta(text); return text; }
+          continue;
+        }
+        const text = await readOpenAISse(res, onDelta);
+        if (text) { onModel?.(m); return text; }
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') throw e;
+        lastErr = e as Error;
+      }
+    }
+    // วิธีสำรองสุดท้าย: GET แบบง่าย (ไม่รองรับรูปภาพ)
+    const flatten = (c: string | any[]) => (typeof c === 'string' ? c : c.filter((x) => x.type === 'text').map((x) => x.text).join('\n'));
+    const lastUser = [...p.messages].reverse().find((m) => m.role === 'user');
+    const sys = p.messages.filter((m) => m.role === 'system').map((m) => flatten(m.content)).join('\n');
+    const prompt = (sys ? sys + '\n\n' : '') + (lastUser ? flatten(lastUser.content) : '');
+    const res2 = await httpFetch(`${base}/${encodeURIComponent(prompt)}?model=openai`, {}, 120000);
+    if (!res2.ok) throw lastErr ?? (await errFromRes(res2));
+    const text = await res2.text();
+    onModel?.('openai (fallback)');
+    onDelta(text);
+    return text;
+  }
+
+  // ----- Anthropic Claude -----
+  if (p.provider.kind === 'anthropic') {
+    const flatA = (c: string | any[]) => (typeof c === 'string' ? c : c.filter((x) => x.type === 'text').map((x) => x.text).join('\n'));
+    const sysParts = p.messages.filter((m) => m.role === 'system').map((m) => flatA(m.content));
+    if (gen.jsonMode) sysParts.push('Respond ONLY with valid JSON, no markdown, no explanation.');
+    const msgs = p.messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role, content: flatA(m.content) }));
+    const clampT = Math.min(1, Math.max(0, gen.temperature));
+    const body: Record<string, unknown> = {
+      model: p.model,
+      messages: msgs,
+      max_tokens: gen.maxTokens,
+    };
+    if (sysParts.length) body.system = sysParts.join('\n');
+    if (gen.stop.length) body.stop_sequences = gen.stop;
+    if (gen.thinking !== 'default') {
+      const budget = gen.thinking === 'low' ? 1024 : gen.thinking === 'medium' ? 4096 : 16384;
+      body.thinking = { type: 'enabled', budget_tokens: budget };
+      body.max_tokens = Math.max(gen.maxTokens, budget + 2048);
+    } else {
+      body.temperature = clampT;
+      if (gen.topP < 1) body.top_p = gen.topP;
+    }
+    const res = await httpFetch(`${base}/v1/messages`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': p.key,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      },
+      body: JSON.stringify(body),
+    }, 180000);
+    if (!res.ok) throw await errFromRes(res);
+    const j = await res.json();
+    const text = (j.content ?? []).filter((c: { type?: string }) => c.type !== 'thinking').map((c: { text?: string }) => c.text ?? '').join('');
+    onDelta(text);
+    return text;
+  }
+
+  // ----- Google Gemini -----
+  if (p.provider.kind === 'gemini') {
+    const flat = (c: string | any[]) => (typeof c === 'string' ? c : c.filter((x) => x.type === 'text').map((x) => x.text).join('\n'));
+    const toGeminiParts = (c: string | any[]): Record<string, unknown>[] => {
+      if (typeof c === 'string') return [{ text: c }];
+      const parts: Record<string, unknown>[] = [];
+      for (const part of c) {
+        if (part.type === 'text') parts.push({ text: part.text });
+        else if (part.type === 'image_url' && typeof part.image_url?.url === 'string') {
+          const mm = part.image_url.url.match(/^data:(.+?);base64,(.*)$/);
+          if (mm) parts.push({ inlineData: { mimeType: mm[1], data: mm[2] } });
+        }
+      }
+      return parts.length ? parts : [{ text: '' }];
+    };
+    const sys = p.messages.filter((m) => m.role === 'system').map((m) => flat(m.content)).join('\n');
+    const contents = p.messages
+      .filter((m) => m.role !== 'system')
+      .map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: toGeminiParts(m.content) }));
+    const generationConfig: Record<string, unknown> = {
+      temperature: gen.temperature,
+      topP: gen.topP,
+      maxOutputTokens: gen.maxTokens,
+    };
+    if (gen.stop.length) generationConfig.stopSequences = gen.stop;
+    if (gen.jsonMode) generationConfig.responseMimeType = 'application/json';
+    if (gen.thinking !== 'default') {
+      generationConfig.thinkingConfig = {
+        thinkingBudget: gen.thinking === 'low' ? 1024 : gen.thinking === 'medium' ? 8192 : 24576,
+      };
+    }
+    const body: Record<string, unknown> = { contents, generationConfig };
+    if (sys) body.systemInstruction = { parts: [{ text: sys }] };
+    if (gen.groundSearch) body.tools = [{ google_search: {} }];
+    if (gen.safety !== 'default') body.safetySettings = safetyMap(gen.safety);
+    const res = await httpFetch(
+      `${base}/v1beta/models/${encodeURIComponent(p.model)}:generateContent?key=${encodeURIComponent(p.key)}`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+      180000,
+    );
+    if (!res.ok) throw await errFromRes(res);
+    const j = await res.json();
+    const text = (j.candidates?.[0]?.content?.parts ?? [])
+      .filter((x: { thought?: boolean }) => !x.thought)
+      .map((x: { text?: string }) => x.text ?? '')
+      .join('');
+    const chunks = j.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
+    const groundings: Grounding[] = chunks
+      .map((c: { web?: { uri?: string; title?: string }; retrievedContext?: { uri?: string; title?: string } }) => ({
+        title: c.web?.title ?? c.retrievedContext?.title ?? '',
+        uri: c.web?.uri ?? c.retrievedContext?.uri ?? '',
+      }))
+      .filter((g: Grounding) => g.uri);
+    if (groundings.length && onGroundings) onGroundings(groundings);
+    onDelta(text);
+    return text;
+  }
+
+  // ----- OpenAI-compatible (OpenAI, Groq, OpenRouter, DeepSeek, ...) -----
+  const isReasoning = /^(o\d|gpt-5)/.test(p.model);
+  const body: Record<string, unknown> = { model: p.model, messages: p.messages, stream: true };
+  if (isReasoning) {
+    body.max_completion_tokens = gen.maxTokens;
+    if (gen.thinking !== 'default') body.reasoning_effort = gen.thinking === 'medium' ? 'medium' : gen.thinking;
+  } else {
+    body.temperature = gen.temperature;
+    if (gen.topP < 1) body.top_p = gen.topP;
+    body.max_tokens = gen.maxTokens;
+  }
+  if (gen.stop.length) body.stop = gen.stop;
+  if (gen.jsonMode) body.response_format = { type: 'json_object' };
+  const res = await httpFetch(`${base}/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${p.key}` },
+    body: JSON.stringify(body),
+  }, 180000);
+  if (!res.ok) throw await errFromRes(res);
+  const ct = res.headers.get('content-type') ?? '';
+  if (ct.includes('application/json')) {
+    const j = await res.json();
+    const text = j.choices?.[0]?.message?.content ?? '';
+    onDelta(text);
+    return text;
+  }
+  return readOpenAISse(res, onDelta);
+}
+
+async function readOpenAISse(res: Response, onDelta: (t: string) => void): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) throw new Error('สตรีมข้อมูลไม่สำเร็จ');
+  const decoder = new TextDecoder();
+  let full = '';
+  let buf = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    const lines = buf.split('\n');
+    buf = lines.pop() ?? '';
+    for (const line of lines) {
+      const t = line.trim();
+      if (!t.startsWith('data:')) continue;
+      const data = t.slice(5).trim();
+      if (!data || data === '[DONE]') continue;
+      try {
+        const j = JSON.parse(data);
+        const d = j.choices?.[0]?.delta?.content ?? '';
+        if (d) {
+          full += d;
+          onDelta(d);
+        }
+      } catch { /* ข้ามบรรทัดที่ไม่ใช่ JSON */ }
+    }
+  }
+  return full;
+}
+
+// เรียกแบบไม่สตรีม (ใช้โดยเอเจนต์)
+export async function chatComplete(p: ChatParams): Promise<string> {
+  return chatStream(p, () => {});
+}
+
+// ---------- GitHub ----------
+export async function ghGet(path: string, token?: string): Promise<any> {
+  const res = await httpFetch(`https://api.github.com${path}`, {
+    headers: {
+      Accept: 'application/vnd.github+json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  if (!res.ok) throw await errFromRes(res);
+  return res.json();
+}
+
+async function ghSend(method: string, path: string, token: string, body: unknown): Promise<any> {
+  const res = await httpFetch(`https://api.github.com${path}`, {
+    method,
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  }, 30000);
+  if (!res.ok) throw await errFromRes(res);
+  return res.status === 204 ? null : res.json();
+}
+
+export const ghUser = (token: string) => ghGet('/user', token);
+export const ghRepos = (token?: string, username?: string) =>
+  token ? ghGet('/user/repos?per_page=30&sort=updated', token) : ghGet(`/users/${username}/repos?per_page=30&sort=updated`);
+export const ghCreateRepo = (token: string, d: { name: string; description?: string; private?: boolean; auto_init?: boolean }) =>
+  ghSend('POST', '/user/repos', token, { auto_init: true, ...d });
+export const ghCreateIssue = (token: string, owner: string, repo: string, title: string, body?: string) =>
+  ghSend('POST', `/repos/${owner}/${repo}/issues`, token, { title, body });
+export const ghCreateGist = (token: string, desc: string, filename: string, content: string, isPublic = true) =>
+  ghSend('POST', '/gists', token, { description: desc, public: isPublic, files: { [filename]: { content } } });
+export const ghRepoContents = (token: string, owner: string, repo: string, path: string) =>
+  ghGet(`/repos/${owner}/${repo}/contents/${encodeURIComponent(path).replace(/%2F/g, '/')}`, token);
+export const ghDeleteFile = undefined; // ไม่รองรับการลบไฟล์เพื่อความปลอดภัย
+
+function utf8ToB64(s: string): string {
+  const bytes = new TextEncoder().encode(s);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(bin);
+}
+
+export async function ghWriteFile(token: string, owner: string, repo: string, path: string, content: string, message?: string): Promise<any> {
+  let sha: string | undefined;
+  try {
+    const existing = await ghRepoContents(token, owner, repo, path);
+    sha = existing?.sha;
+  } catch { /* ไฟล์ใหม่ */ }
+  return ghSend('PUT', `/repos/${owner}/${repo}/contents/${path}`, token, {
+    message: message ?? `Add/update ${path} via Haru AI`,
+    content: utf8ToB64(content),
+    ...(sha ? { sha } : {}),
+  });
+}
+
+export async function ghReadFile(token: string, owner: string, repo: string, path: string): Promise<{ content: string; sha: string; htmlUrl: string }> {
+  const j = await ghRepoContents(token, owner, repo, path);
+  const bin = atob((j.content ?? '').replace(/\n/g, ''));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return { content: new TextDecoder().decode(bytes), sha: j.sha, htmlUrl: j.html_url };
+}
+
+// ---------- รัน Action ของปลั๊กอิน ----------
+export interface ActionResult {
+  ok: boolean;
+  status: number;
+  timeMs: number;
+  body: string;
+}
+
+export async function runPluginAction(
+  def: CustomPluginDef,
+  config: Record<string, string>,
+  action: CustomAction,
+  input: string,
+): Promise<ActionResult> {
+  const token = config.token ?? '';
+  const rawPath = rep(action.path, '{{token}}', token);
+  let url: string;
+  if (/^https?:\/\//.test(rawPath)) {
+    url = rep(rawPath, '{input}', encodeURIComponent(input));
+  } else {
+    const p2 = rep(rep(action.path, '{{token}}', token), '{input}', encodeURIComponent(input));
+    url = def.baseUrl.replace(/\/+$/, '') + (p2.startsWith('/') ? p2 : '/' + p2);
+  }
+  const headers: Record<string, string> = {};
+  (def.headers ?? []).filter((h) => h.key).forEach((h) => (headers[h.key] = h.value));
+  if (def.authType === 'bearer' && token) headers['Authorization'] = `Bearer ${token}`;
+  if (def.authType === 'header' && def.authHeaderName && token) headers[def.authHeaderName] = token;
+  let body: string | undefined;
+  if (action.body && action.method !== 'GET') {
+    body = rep(rep(action.body, '{input}', input), '{{token}}', token);
+    if (!headers['Content-Type']) headers['Content-Type'] = 'application/json';
+  }
+  const t0 = performance.now();
+  const res = await httpFetch(url, { method: action.method, headers, body }, 30000);
+  const text = await res.text();
+  return { ok: res.ok, status: res.status, timeMs: Math.round(performance.now() - t0), body: text };
+}
+
+// ---------- MCP (Model Context Protocol) ----------
+export interface McpProbeResult {
+  ok: boolean;
+  message: string;
+  serverName?: string;
+  sessionId?: string;
+}
+
+async function parseJsonRpc(res: Response): Promise<any> {
+  const text = await res.text();
+  const ct = res.headers.get('content-type') ?? '';
+  if (ct.includes('text/event-stream') || /^(event|data):/m.test(text)) {
+    for (const line of text.split('\n')) {
+      const t = line.trim();
+      if (t.startsWith('data:')) {
+        try {
+          return JSON.parse(t.slice(5).trim());
+        } catch { /* try next */ }
+      }
+    }
+    return null;
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+const mcpHeaders = (s: Pick<McpServerEntry, 'headers'>, sessionId?: string): Record<string, string> => {
+  const h: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
+  s.headers.filter((x) => x.key).forEach((x) => (h[x.key] = x.value));
+  if (sessionId) h['mcp-session-id'] = sessionId;
+  return h;
+};
+
+export async function mcpInitialize(s: Pick<McpServerEntry, 'url' | 'headers'>): Promise<McpProbeResult> {
+  try {
+    const res = await httpFetch(s.url, {
+      method: 'POST',
+      headers: mcpHeaders(s),
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'Haru AI', version: '4.1.0' } },
+      }),
+    }, 20000);
+    if (!res.ok) return { ok: false, message: `HTTP ${res.status} — เซิร์ฟเวอร์ตอบกลับผิดพลาด` };
+    const sessionId = res.headers.get('mcp-session-id') ?? undefined;
+    const j = await parseJsonRpc(res);
+    if (j?.result) {
+      const info = j.result.serverInfo;
+      return {
+        ok: true,
+        message: 'เชื่อมต่อ MCP สำเร็จ · Connected',
+        serverName: info ? `${info.name} ${info.version ?? ''}`.trim() : undefined,
+        sessionId,
+      };
+    }
+    return { ok: false, message: j?.error?.message ?? 'การตอบกลับไม่ใช่ JSON-RPC ที่ถูกต้อง' };
+  } catch (e) {
+    return { ok: false, message: (e as Error).message };
+  }
+}
+
+export async function mcpListTools(
+  s: Pick<McpServerEntry, 'url' | 'headers'>,
+  sessionId?: string,
+): Promise<{ ok: boolean; message: string; tools?: { name: string; description?: string }[] }> {
+  try {
+    try {
+      await httpFetch(s.url, {
+        method: 'POST',
+        headers: mcpHeaders(s, sessionId),
+        body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+      }, 8000);
+    } catch { /* best-effort */ }
+    const res = await httpFetch(s.url, {
+      method: 'POST',
+      headers: mcpHeaders(s, sessionId),
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
+    }, 20000);
+    if (!res.ok) return { ok: false, message: `HTTP ${res.status}` };
+    const j = await parseJsonRpc(res);
+    const tools = j?.result?.tools;
+    if (Array.isArray(tools)) return { ok: true, message: `พบ ${tools.length} tools`, tools };
+    return { ok: false, message: j?.error?.message ?? 'อ่านรายการ tools ไม่สำเร็จ' };
+  } catch (e) {
+    return { ok: false, message: (e as Error).message };
+  }
+}
+
+export async function mcpCallTool(s: McpServerEntry, toolName: string, args: Record<string, unknown>): Promise<string> {
+  const init = await mcpInitialize(s);
+  if (!init.ok) return 'MCP error: ' + init.message;
+  try {
+    await httpFetch(s.url, {
+      method: 'POST',
+      headers: mcpHeaders(s, init.sessionId),
+      body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+    }, 8000);
+  } catch { /* best-effort */ }
+  const res = await httpFetch(s.url, {
+    method: 'POST',
+    headers: mcpHeaders(s, init.sessionId),
+    body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: toolName, arguments: args } }),
+  }, 30000);
+  if (!res.ok) return `MCP error: HTTP ${res.status}`;
+  const j = await parseJsonRpc(res);
+  if (j?.error) return 'MCP error: ' + (j.error.message ?? 'unknown');
+  const content = j?.result?.content;
+  if (Array.isArray(content)) {
+    return content.map((c: { text?: string }) => c.text ?? JSON.stringify(c)).join('\n').slice(0, 3000);
+  }
+  return JSON.stringify(j?.result ?? j).slice(0, 3000);
+}
+
+// ---------- รายชื่อโมเดลฟรีแบบสด ๆ จาก Pollinations ----------
+export interface KeylessModelInfo {
+  id: string;
+  description?: string;
+  vision?: boolean;
+  reasoning?: boolean;
+}
+
+export async function fetchKeylessModels(): Promise<KeylessModelInfo[]> {
+  const res = await httpFetch('https://text.pollinations.ai/models');
+  if (!res.ok) throw await errFromRes(res);
+  const j = await res.json();
+  const arr: any[] = Array.isArray(j) ? j : j.data ?? [];
+  return arr
+    .map((m: any) => ({
+      id: m.id ?? m.name ?? '',
+      description: m.description,
+      vision: !!(m.vision || m.input_modalities?.includes?.('image')),
+      reasoning: !!m.reasoning,
+    }))
+    .filter((m) => m.id);
+}
+
+// ---------- Image Studio: เจนภาพฟรีไม่ใช้คีย์ (Pollinations) ----------
+export function pollinationsImageUrl(prompt: string, opts?: { width?: number; height?: number; seed?: number; model?: string }): string {
+  const w = opts?.width ?? 1024;
+  const h = opts?.height ?? 1024;
+  const seed = opts?.seed ?? Math.floor(Math.random() * 1e9);
+  const model = opts?.model ?? 'flux';
+  return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${w}&height=${h}&seed=${seed}&model=${model}&nologo=true`;
+}

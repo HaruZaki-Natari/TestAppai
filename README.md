@@ -1,1 +1,160 @@
-# TestAppai
+<div align="center">
+
+<img src="assets/splash.png" alt="Haru AI banner" width="100%" />
+
+# 🐰 Haru AI v4.1
+
+**ผู้ช่วย AI ส่วนตัวครบวงจรบนมือถือ — แชท AI · ทีม AI หลายโมเดลคุยกันเอง · เอเจนต์ · คลังคีย์ · ปลั๊กอิน · MCP · สตูดิโอภาพ · GitHub Studio**
+*All-in-one personal AI assistant for Android — AI chat · multi-model AI teams · agents · key vault · plugins · MCP · image studio · GitHub studio*
+
+[![Build Android APK](https://github.com/HaruZaki-Natari/TestAppai/actions/workflows/build-apk.yml/badge.svg)](https://github.com/HaruZaki-Natari/TestAppai/actions/workflows/build-apk.yml)
+[![Download APK](https://img.shields.io/badge/⬇%20ดาวน์โหลด-APK%20ล่าสุด-8b5cf6?style=for-the-badge)](https://github.com/HaruZaki-Natari/TestAppai/releases/download/apk-latest/HaruAI.apk)
+
+**[📲 ดาวน์โหลด HaruAI.apk ล่าสุด / Download latest APK](https://github.com/HaruZaki-Natari/TestAppai/releases/download/apk-latest/HaruAI.apk)**
+ build อัตโนมัติทุกครั้งที่ push ด้วย GitHub Actions · *Auto-built on every push via GitHub Actions*
+
+</div>
+
+---
+
+# 🇹🇭 ภาษาไทย — แอปนี้ทำอะไรได้บ้าง (ละเอียดทุกฟีเจอร์)
+
+## 💬 1. แชท AI เต็มจอ สไตล์แอป AI ชั้นนำ
+- **เปิดแอปมาเจอหน้าแชททันที** — เต็มจอ ไม่มีอะไรเกะกะ ปุ่ม 3 ขีดมุมซ้ายเปิดลิ้นชักรวมทุกอย่าง (แบบแอป Claude)
+- **หลายบทสนทนาไม่จำกัด** — จัดการได้ครบในลิ้นชัก: **กดค้างหรือปุ่ม 3 จุด** → เปลี่ยนชื่อ / ปักหมุดไว้บนสุด / เลือกหลายอันแล้วลบรวด / ส่งออกเป็นไฟล์ Markdown / ลบ (มีระบบยืนยันกันพลาด) พร้อม**ช่องค้นหาบทสนทนา** (ค้นจากชื่อและเนื้อหา) และแสดงวันที่/จำนวนข้อความใต้ชื่อ
+- **เลือกโมเดลง่าย ๆ** — ปุ่ม **Model ▾** ข้างล่างช่องพิมพ์ รวมทุกคีย์ที่ใส่ไว้ทั้งหมด + โหมดฟรีไม่ใช้คีย์ (Pollinations) พร้อมปุ่มดึงรายชื่อโมเดลอัตโนมัติและแคชไว้ในเครื่อง
+- **เมนูแนบไฟล์แบบ bottom sheet** — ถ่ายรูปจากกล้อง / รูปภาพ (ย่อรูปใหญ่อัตโนมัติก่อนส่ง ประหยัดเน็ต) / เอกสาร-ไฟล์ข้อความ (txt, md, โค้ด, PDF สำหรับ Gemini) / ไฟล์อะไรก็ได้
+- **ข้อความ/โค้ดยาว ๆ พับเป็นชิป "Text"** อัตโนมัติ — แตะเพื่อขยาย ทำให้แชทไม่โหลดนานไม่แล็ก
+- **โชว์ความเร็ว tok/s** ท้ายทุกคำตอบ, **จุด "ฮารุกำลังคิด..."** ระหว่างรอ, ปุ่มส่งอีกครั้งเมื่อเน็ตหลุดกลางคัน, ตัดบริบทเก่าอัตโนมัติในแชทยาว ๆ
+- **Run settings ครบเครื่อง**: System instructions, Temperature, Top-P, Max tokens, Stop sequences, Structured outputs (JSON), Thinking level, Grounding with Google Search (พร้อมแหล่งอ้างอิงกดเปิดได้), Safety settings, อ่านคำตอบออกเสียงอัตโนมัติ
+- **บล็อกโค้ดมีพรีวิว HTML ในตัว** + คัดลอก/ดาวน์โหลด, ส่งออกแชทเป็น Markdown, แชร์คำตอบเป็นการ์ดรูปภาพ
+- **โหมดเทียบ 2 โมเดล (Compare)** — ถามครั้งเดียว ยิง 2 โมเดลพร้อมกัน แล้วโหวตตัวที่ชอบ
+- **สั่งงานพิเศษ**: ค้นเว็บ / เขียนโค้ด / เจนภาพจากข้อความ (ฟรี) — เลือกได้ในเมนู Model ▾
+
+## 🤝 2. ทีม AI (AI Team) — หลายโมเดลคุยกันเอง! (จุดเด่นที่สุด)
+- เมนู **"ทีม AI"** ในลิ้นชัก — สร้างห้องทีมได้หลายห้อง บันทึกถาวร
+- **เพิ่มสมาชิกทีมสูงสุด 5 คน** — แต่ละคนเป็น AI คนละเจ้ายี่ห้อ/คนละโมเดลได้ (จากทุกคีย์ที่ใส่ไว้ + โมเดลฟรีไม่ใช้คีย์) พร้อมกำหนด**บทบาท**: หัวหน้าทีม (วางแผน/มอบหมาย) · นักเขียนโค้ด · นักตรวจงาน · นักวิจัย · อเนกประสงค์ — แต่ละบทบาทมีบุคลิก (system prompt) เฉพาะตัว
+- **AI คุยกันเองจริง ๆ** — พิมพ์สั่งครั้งเดียว สมาชิกผลัดกันตอบ เห็นข้อความกันและกันทั้งห้อง ถกกันได้ 1–3 รอบ เลือกจำนวนรอบได้ ตัวไหนไม่มีอะไรเสริมจะผ่านให้เอง มีสถานะ "X กำลังพิมพ์..." สด ๆ และปุ่มหยุดกลางคัน
+- **ภารกิจทีม** — ช่องสั่งงานใหญ่ เช่น *"ช่วยกันทำเกมงู HTML สวย ๆ"* → หัวหน้าทีมแตกงาน → นักเขียนโค้ดเขียนจริง → นักตรวจงานตรวจแก้
+- **ส่งขึ้น GitHub จริงในคลิกเดียว** — ฮารุดึงโค้ดทั้งหมดที่ทีมเขียน สร้าง repo ใหม่ commit ครบทุกไฟล์ (index.html, style.css, script.js, ...) พร้อม README สรุปบทสนทนาทีม → ได้ลิงก์ repo เปิดเล่นได้ทันที
+- ปุ่ม **"สร้างทีมตัวอย่าง 3 คน"** คลิกเดียวได้ทีมพร้อมใช้
+
+## 🤖 3. เอเจนต์อัตโนมัติ (Agents)
+- **เลือกเอเจนต์ในหน้าแชทได้เลย** — กด **Agent ▾** → การ์ดเอเจนต์สวย ๆ ให้เลือก พร้อมชิปเอเจนต์ที่ใช้อยู่เหนือช่องพิมพ์
+- **เอเจนต์สำเร็จรูป 5 ตัว**: Code Agent (เขียน/รันโค้ด) · Research Agent (วิจัย/ยิง API) · GitHub Builder Agent (สร้าง repo/ไฟล์/issue จริง) · Data & API Agent (MCP/คำนวณ/ตาราง) · Planner Agent (วางแผน/โน้ต) + **สร้างเอเจนต์เองไม่จำกัด** (ชื่อ ภาพ บุคลิก ชุดเครื่องมือ สิทธิ์)
+- **เครื่องมือที่เอเจนต์ใช้ได้จริง**: เครื่องคิดเลข, รัน JavaScript ใน sandbox, เรียก HTTP API ใดก็ได้, อ่าน/เขียนโน้ต, สร้าง GitHub repo / เขียนไฟล์ / เปิด issue, เรียกเครื่องมือ MCP
+- **โหมดรัน 2 แบบ** สลับได้ในหน้าแชท: "ถามก่อนรัน" (ปลอดภัย — มีปุ่ม Approve/Reject สำหรับ tool อันตราย) และ "รันอัตโนมัติ — ไม่ต้องถาม" (เดิมชื่อ Turbo)
+- **ใช้ได้ทุกผู้ให้บริการ** — มีคีย์ Gemini = function calling เต็มรูปแบบ / ไม่มี = โหมดสั่งเครื่องมือแบบข้อความอัตโนมัติ ทุกเจ้าจึงใช้ MCP และปลั๊กอินของแอปได้เหมือนกันหมด
+- แสดง **Execution trace สดในแชท** ทุกขั้น (คิด/เรียก tool/ผลลัพธ์/retry/หยุดได้) + ประวัติการรัน
+
+## 🗝️ 4. คลัง API Keys
+- เก็บคีย์ **เข้ารหัส AES-GCM** พร้อม PIN 6 หลัก / **ปลดล็อกด้วยลายนิ้วมือ** (Biometric)
+- ทดสอบคีย์จริง, ดึงรายชื่อโมเดลอัตโนมัติ, note/ปักหมุด/สถิติการใช้งานต่อคีย์
+- **ผู้ให้บริการสำเร็จรูป 16+ เจ้า**: OpenAI, Anthropic Claude, Google Gemini, OpenRouter, Groq, DeepSeek, xAI Grok, Mistral, Perplexity, Together, Fireworks, Cohere, HuggingFace, Cerebras, Azure, Ollama (ในเครื่อง) + **สร้างผู้ให้บริการเองได้**
+- **AI ในแอปครบ ไม่ต้องออกเว็บ**: Meta Llama (ผ่าน Groq คีย์ฟรีเร็วมาก), Claude, ChatGPT, Gemini (มี free tier), DeepSeek, Grok ฯลฯ — ทุกเจ้าคุยจบในแอปและใช้เครื่องมือของแอปได้ครบ
+- **ใช้ได้ทันทีโดยไม่มีคีย์เลย** ผ่าน Pollinations (ฟรี 100%) + คู่มือขอคีย์ฟรีในแอป
+
+## 🧩 5. ปลั๊กอิน & MCP
+- **ตลาดปลั๊กอินสไตล์ Antigravity**: แท็บ Marketplace / Installed, ช่องค้นหา, การ์ด Featured แบนเนอร์ไอคอนลอย, รายการแบ่งหมวดพร้อมปุ่ม +
+- ปลั๊กอินสำเร็จรูป: **GitHub (ต่อได้จริง)**, Notion, Google Docs/Sheets/Drive/Gmail, Telegram, Discord, Slack, Wikipedia, Hugging Face, CoinGecko, พยากรณ์อากาศ ฯลฯ + **สร้างปลั๊กอินเอง** (กำหนด URL/auth/headers/actions + import/export JSON)
+- **MCP (Model Context Protocol)**: ต่อ server สำรูปในคลิกเดียว (DeepWiki ฟรีไม่ใช้คีย์, GitHub, Hugging Face, Notion, Stripe, Zapier), ทดสอบ/ดึงเครื่องมือจริง, **จัดการสิทธิ์รายเครื่องมือ** (ถามก่อน/เสมอ/ปิด), Export/Import config มาตรฐานสำหรับ Claude Desktop / Cursor / VS Code
+- **เมนู Connections รายแชท** — เปิด-ปิด GitHub / MCP / ปลั๊กอิน แยกอิสระแต่ละแชท ไม่ปนกัน
+
+## 🎨 6. สตูดิโอภาพ & GitHub Studio
+- **สตูดิโอภาพ**: เจนภาพฟรีไม่จำกัด (Pollinations Flux) เลือกขนาด/สไตล์/ seed แกลเลอรีในตัว ดาวน์โหลดได้
+- **GitHub Studio**: AI ช่วยสร้างโปรเจกต์ทั้งชุดแล้ว **push ขึ้น GitHub จริงในคลิกเดียว**, จัดการ repo/แก้ไขไฟล์/commit จากในแอป, สร้าง Issue และ Gist ในตัว
+
+## 🐰 7. ลูกเล่นความเป็น Haru AI
+- **ธีมเข้มพรีเมี่ยม** เลือกสีได้ 5 โทน (ไม่จ้า) + **พื้นหลังดาวขยับได้พร้อมดาวหาง** สไตล์ Antigravity (เลือกได้: ดาว/แสงเรือง/เรียบหรู) + **หน้าเลือกธีมต้อนรับตอนเข้าแอปครั้งแรก**
+- **น้องฮารุมาสคอตต์สุดน่ารัก** — กระต่ายขนปุยตัวจิ๋ว เดินสี่ขาไปมาบนจอสลับเท้าสมูท ๆ เอง มีชีวิตจริง **กดค้างเล่นด้วยได้** (ลูบหัว/ให้เต้น/ให้นอน) ซ่อนได้ กลับมาเองเมื่อเปิดแอปครั้งหน้า หรือเปิด-ปิดถาวรในตั้งค่า
+- **ความทรงจำ (Memory)** — กดสมองที่ข้อความไหนก็ได้ "ให้ฮารุจำ" แล้วฮารุจะใช้ความรู้นั้นตอบทุกแชท
+- **ผู้ช่วยเสียงครบวงจร** — พูดแทนพิมพ์ (speech-to-text) และให้ฮารุอ่านคำตอบออกเสียง (text-to-speech ไทย/อังกฤษ)
+- **Command Palette (Ctrl+K / ปุ่มแว่นขยาย)** กระโดดไปทุกหน้าและสั่งงานได้ในคลิกเดียว, สั่นตอบสนอง (haptics)
+
+## 🔐 8. ความปลอดภัย & ข้อมูล
+- **PIN + ลายนิ้วมือล็อกแอป**, เข้ารหัสคีย์ AES-GCM ในเครื่อง — ข้อมูลทุกอย่างเก็บในเครื่องคุณเอง ไม่ง้อเซิร์ฟเวอร์กลาง
+- **บัญชี & สำรองข้อมูล**: สถานะ Guest เตือนชัดเจน (ไม่ล็อกอิน = ข้อมูลอยู่ในเครื่อง ลบแอปหาย) + **สำรองข้อมูลทั้งแอปเป็นไฟล์ JSON / กู้คืนจากไฟล์** ใช้ได้จริง 100% + ช่องใส่ Google OAuth Client ID เตรียมไว้ต่อยอดซิงก์ Google Drive
+- **ตรวจสอบอัปเดตในแอป** — แจ้งเตือนเมื่อมี APK ใหม่พร้อมปุ่มดาวน์โหลด
+- สถิติการใช้งานต่อคีย์ (จำนวนครั้ง/ตัวอักษร), รองรับสองภาษา ไทย/อังกฤษ ทั้งแอป
+
+## ⚡ 9. ความลื่นและเร็ว
+- โหลดหน้าแบบ lazy, ข้อความแชทจำผล render (memo), หน่วง UI ระหว่างสตรีม, ตัด backdrop-blur ทั้งหมด, ตัดบริบทเก่าอัตโนมัติ, บีบอัดรูปก่อนส่ง, แคชรายชื่อโมเดล, โฟกัสช่องพิมพ์ทันทีที่เปิดแอป
+
+---
+
+# 🇬🇧 English — Everything this app can do (full feature list)
+
+## 💬 1. Full-screen AI chat (flagship-AI-app style)
+- **Opens straight into a full-screen chat** — clean, nothing in the way. The **3-line menu on the left** opens a drawer with everything (Claude-app style)
+- **Unlimited conversations** with full management in the drawer: **long-press or 3-dot button** → rename / pin to top / multi-select & bulk delete / export as Markdown / delete (with confirm), plus a **conversation search** (titles and content) and date/message-count subtitles
+- **Easy model picking** — a **Model ▾** button under the input gathers every configured key plus the free keyless mode (Pollinations), with auto model-list fetching cached on device
+- **Attachment bottom sheet** — camera photo / images (auto-shrunk before sending to save data) / documents & text files (txt, md, code, PDF on Gemini) / any file
+- **Long messages/code auto-collapse into a "Text" chip** — tap to expand, keeping chats fast and lag-free
+- **tok/s speed readout** on every answer, cute "Haru is thinking..." dots, retry button when the network drops mid-answer, automatic trimming of old context in long chats
+- **Full run settings**: system instructions, temperature, top-p, max tokens, stop sequences, structured JSON output, thinking level, **Google Search grounding with clickable sources**, safety presets, auto text-to-speech
+- Code blocks with **built-in HTML preview**, copy/download, Markdown export, share answers as image cards
+- **Compare mode** — one prompt, two models side by side, vote for your favorite
+- Task shortcuts: web search / coding / free text-to-image — all in the Model ▾ menu
+
+## 🤝 2. AI Team — multiple models talking to each other! (the highlight)
+- The **"AI Team"** drawer menu — create multiple persistent team rooms
+- **Up to 5 members per team**, each can be a different AI vendor/model (any of your keys + free keyless models) with a **role**: Leader (plans & assigns) · Coder · Reviewer · Researcher · All-rounder — each role has its own persona (system prompt)
+- **AIs actually talk to each other** — send one message and members take turns replying, seeing the whole room's conversation; 1–3 discussion rounds (adjustable), members with nothing to add automatically pass, live "X is typing..." status and a stop button
+- **Team missions** — a mission box for big jobs like *"build a beautiful HTML snake game together"* → the leader breaks it down → the coder writes real code → the reviewer checks and improves
+- **One-click publish to real GitHub** — Haru extracts all code the team wrote, creates a new repository, commits every file (index.html, style.css, script.js, ...) plus a README summarizing the team session → you get a live repo link instantly
+- One-tap **"create sample team of 3"** to get started
+
+## 🤖 3. Autonomous agents
+- **Pick agents right inside chat** — tap **Agent ▾** for beautiful agent cards, with the active agent chip shown above the input
+- **5 built-in agents**: Code · Research · GitHub Builder (creates real repos/files/issues) · Data & API (MCP, math, tables) · Planner — plus **unlimited custom agents** (name, avatar, persona, tools, permissions)
+- **Real tools**: calculator, sandboxed JavaScript execution, any HTTP API, notes read/write, GitHub repo/file/issue creation, MCP tools
+- **Two run modes** switchable in chat: "Ask before running" (safe — Approve/Reject dialogs for dangerous tools) and "Auto-run — no asking" (formerly called Turbo)
+- **Works with every provider** — Gemini keys get full native function calling; without one, a prompt-based tool protocol kicks in automatically, so **every provider can use the app's MCP and plugins**
+- **Live execution trace** in chat (thinking / tool calls / results / retries / stoppable) plus run history
+
+## 🗝️ 4. API Key Vault
+- Keys encrypted with **AES-GCM**, protected by a 6-digit PIN or **fingerprint unlock**
+- Live key testing, automatic model-list fetching, notes/favorites/per-key usage stats
+- **16+ built-in providers**: OpenAI, Anthropic Claude, Google Gemini, OpenRouter, Groq, DeepSeek, xAI Grok, Mistral, Perplexity, Together, Fireworks, Cohere, HuggingFace, Cerebras, Azure, Ollama (local) + build your own
+- **All top AIs in-app, no websites needed**: Meta Llama (via Groq — free key, blazing fast), Claude, ChatGPT, Gemini (free tier), DeepSeek, Grok, etc. — every provider chats fully in-app with access to all app tools
+- **Works with zero keys** via Pollinations (100% free) + in-app free-key guides
+
+## 🧩 5. Plugins & MCP
+- **Antigravity-style plugin marketplace**: Marketplace / Installed tabs, search box, Featured card with floating icon banner, categorized lists with + buttons
+- Ready plugins: **GitHub (really connected)**, Notion, Google Docs/Sheets/Drive/Gmail, Telegram, Discord, Slack, Wikipedia, Hugging Face, CoinGecko, weather & more + **build your own plugin** (URL/auth/headers/actions, JSON import/export)
+- **MCP (Model Context Protocol)**: one-tap ready servers (DeepWiki free & keyless, GitHub, Hugging Face, Notion, Stripe, Zapier), real initialize/tools-list probing, **per-tool permissions** (ask/always/block), standard config export/import for Claude Desktop / Cursor / VS Code
+- **Per-chat Connections menu** — toggle GitHub / MCP / plugins independently in every conversation
+
+## 🎨 6. Image Studio & GitHub Studio
+- **Image Studio**: free unlimited generation (Pollinations Flux) with size/style/seed options and an in-app gallery with download
+- **GitHub Studio**: AI generates entire projects and **pushes them to real GitHub in one click**, browse repos, edit & commit files in-app, create Issues and Gists
+
+## 🐰 7. The Haru AI magic
+- **Premium dark theme** with 5 refined accent tones + **animated starry sky with shooting stars** (Antigravity style; pick stars / soft glow / clean) + **first-run theme picker**
+- **Haru the mascot** — a tiny fluffy bunny that **walks around your screen on all fours** with a smooth walk cycle, genuinely alive; **long-press to play** (pet / dance / sleep), hide it and it returns next launch, or toggle it permanently in Settings
+- **Memory** — tap the brain icon on any message to make Haru remember it for every future chat
+- **Full voice support** — speak instead of typing, and Haru reads answers aloud (Thai/English)
+- **Command palette (Ctrl+K / search button)** to jump anywhere instantly, haptic feedback
+
+## 🔐 8. Security & data
+- **PIN + fingerprint app lock**, AES-GCM key encryption — everything stays on your device, no cloud server required
+- **Account & backup**: clear Guest-mode warning (no sign-in = data is local, uninstalling wipes it) + **full-app JSON backup & restore** that really works + a Google OAuth Client ID field ready for future Google Drive sync
+- **In-app update checker** — notifies when a new APK is available with a download button
+- Per-key usage statistics, fully bilingual Thai/English UI
+
+## ⚡ 9. Speed & smoothness
+- Lazy-loaded pages, memoized chat bubbles, throttled streaming UI, zero backdrop-blur, automatic context trimming, image compression before upload, cached model lists, instant input focus on launch
+
+---
+
+## 🛠️ สำหรับนักพัฒนา / For developers
+- **Stack**: React 18 + TypeScript + Vite + Tailwind + Zustand + Framer Motion, wrapped as a native Android app with **Capacitor 6** (appId `com.haruzaki.aikeyvault`)
+- **Build**: every push to `main` triggers GitHub Actions → builds a signed **HaruAI.apk** and publishes it to the `apk-latest` release (install-over-updates supported)
+- **Architecture highlights**: `src/agent/` (tool registry + Gemini function-calling loop + prompt-based fallback), `src/pages/TeamChatPage.tsx` (multi-model team orchestration), encrypted vault store with selective persistence, lazy page chunks for fast startup
+
+<div align="center">
+
+**สร้างด้วย 💜 โดย Haru AI — น้องฮารุพร้อมช่วยเสมอ**
+*Built with 💜 by Haru AI — Haru is always here to help*
+
+</div>
