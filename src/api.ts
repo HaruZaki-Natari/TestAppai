@@ -19,6 +19,9 @@ async function httpFetch(url: string, init: RequestInit = {}, timeoutMs = 25000)
 }
 
 async function errFromRes(res: Response): Promise<Error> {
+  if (res.status === 429) {
+    return new Error('ติด Rate Limit / โควตา Free Tier (429) — รอสักครู่แล้วลองใหม่ หรือเปลี่ยนคีย์/โมเดล · Rate limit / quota exceeded');
+  }
   let detail = '';
   try {
     const text = await res.text();

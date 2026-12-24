@@ -87,10 +87,31 @@ export interface McpServerEntry {
 
 export type Lang = 'th' | 'en';
 
+export interface AgentSettings {
+  keyId: string; // id ของคีย์ Gemini ในคลัง ('' = ใช้คีย์ Gemini แรกที่พบอัตโนมัติ)
+  model: string; // ค่าเริ่มต้น gemini-helium — ปรับเปลี่ยนได้
+  thinking: ThinkingLevel; // Low / Medium / High
+  maxSteps: number; // ค่าเริ่มต้น 8 — กันวนลูป + ประหยัดโควตา RPD ของ Free Tier
+}
+
+export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
+  keyId: '',
+  model: 'gemini-helium',
+  thinking: 'default',
+  maxSteps: 8,
+};
+
 export interface Settings {
   lang: Lang;
   theme: 'dark' | 'light';
   accent: string; // violet | cyan | emerald | rose | amber
+  agent: AgentSettings;
+}
+
+export interface AgentTraceLine {
+  kind: string; // status | thinking | tool_call | tool_result | retry | stopped | error
+  text: string;
+  toolName?: string;
 }
 
 export interface ChatMessage {
@@ -102,6 +123,7 @@ export interface ChatMessage {
   ts: number;
   error?: boolean;
   groundings?: { title: string; uri: string }[]; // แหล่งอ้างอิงจาก Google Search grounding
+  agentTrace?: AgentTraceLine[]; // สถานะระหว่างทำงานของเอเจนต์ (แสดงในหน้าแชท)
 }
 
 // ===== พารามิเตอร์แบบ AI Studio =====
@@ -138,6 +160,7 @@ export interface Conversation {
   model: string;
   systemPrompt: string;
   params: GenParams;
+  agentMode?: boolean; // true = แชทนี้รันผ่าน Gemini Agent Loop (function calling)
   createdAt: number;
   updatedAt: number;
 }

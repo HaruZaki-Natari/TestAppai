@@ -24,7 +24,10 @@
 - บล็อกโค้ดพร้อม **พรีวิว HTML ในตัว** + คัดลอก/ดาวน์โหลดโค้ด, ปุ่มตอบใหม่ (regenerate)
 - **แชทได้ทันทีโดยไม่ต้องมี API key** ผ่าน Pollinations (ฟรี 100%)
 
-### 🤖 ระบบเอเจนต์ (Agent System)
+### 🤖 ระบบเอเจนต์ (Agent System) — สถาปัตยกรรมแยกส่วน
+- **แยกโมดูลชัดเจน**: `src/gemini/client.ts` (Gemini API Client + retry/backoff 429 Free Tier), `src/agent/tools.ts` (Tool registry + executor — เพิ่ม tool ใหม่ง่าย), `src/agent/geminiAgent.ts` (Function Calling Loop: functionCall ↔ functionResponse, max_steps, Approve/Reject, หยุดได้)
+- **ตั้งค่าใน Settings**: เลือกคีย์ Gemini จากคลัง (ไม่ hardcode), โมเดลเริ่มต้น `gemini-helium` (ปรับได้), Thinking Level (Low/Medium/High), `max_steps` (ค่าเริ่มต้น 8 — กันวนลูป + ประหยัดโควตา RPD)
+- **รันเอเจนต์จากหน้าแชทได้** — เปิด "โหมดเอเจนต์ Gemini" ใน Run settings แล้วสถานะ (กำลังคิด/เรียก tool/ผลลัพธ์/retry) แสดงสดในหน้าแชท พร้อมปุ่ม Approve/Reject สำหรับ tool ที่แก้ไขข้อมูลสำคัญ และปุ่มหยุดระหว่างทำงาน
 - เอเจนต์สำเร็จรูป 5 ตัว: **Code Agent, Research Agent, GitHub Builder Agent, Data & API Agent, Planner Agent** + **สร้างเอเจนต์เองได้ไม่จำกัด** (เลือกอวตาร บุคลิก เครื่องมือ สิทธิ์)
 - **Tool-calling จริง**: เครื่องคิดเลข, รัน JavaScript ใน sandbox (Web Worker), เรียก HTTP API ใดก็ได้, อ่าน/เขียนโน้ต, สร้าง GitHub repo / เขียนไฟล์ / เปิด issue, เรียกเครื่องมือ MCP
 - **ระบบสิทธิ์ 3 แบบ**: **Default** (ถามก่อนใช้เครื่องมือ) / **Turbo** (รันอัตโนมัติ) / **Custom** (กำหนดสิทธิ์รายเครื่องมือ)

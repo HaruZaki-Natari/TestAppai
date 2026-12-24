@@ -1,19 +1,22 @@
-// ===== หน้าแชท AI สไตล์ AI Studio: หลายบทสนทนา + Run settings ครบ + พรีวิวโค้ด =====
+// ===== หน้าแชท AI สไตล์ AI Studio + โหมดเอเจนต์ Gemini (แสดงสถานะในแชท, Approve/Reject, หยุดได้) =====
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  BookOpen, Brain, Code2, Copy, Download, ExternalLink, FileJson, Image as ImageIcon,
-  MessageSquarePlus, Paperclip, RefreshCw  , Settings2, Shield, SlidersHorizontal, Sparkles, Trash2, X,
+  AlertCircle, BookOpen, Bot, Brain, CircleStop, Copy, Download, ExternalLink, Eye,
+  FileJson, Info, MessageSquarePlus, MessageSquareText, RefreshCw, Settings2,
+  SlidersHorizontal, Sparkles, Trash2, Wrench, X,
 } from 'lucide-react';
-import type { ChatMessage, GenParams } from '../types';
+import type { AgentTraceLine, ChatMessage, GenParams } from '../types';
 import { DEFAULT_GEN_PARAMS } from '../types';
 import { useVault, providerById, uid } from '../store';
 import { useT } from '../i18n';
 import { KEYLESS_PROVIDER } from '../providers';
 import { chatStream, testProviderKey, type Grounding } from '../api';
+import { runGeminiAgentLoop } from '../agent/geminiAgent';
+import type { AgentCtx } from '../agent/tools';
 import { ProviderMark } from '../components/icons';
 import {
-  Btn, Card, ConfirmBtn, EmptyState, Field, Input, Modal, Select, Spinner, TextArea,
+  Btn, Card, Field, Input, Modal, Select, Spinner, TextArea,
   copyText, downloadFile, useToast, type PageId,
 } from '../components/ui';
 
@@ -30,6 +33,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
   const pushConvMessage = useVault((s) => s.pushConvMessage);
   const updateConvMessage = useVault((s) => s.updateConvMessage);
   const getKeyValue = useVault((s) => s.getKeyValue);
+  const agentCfg = useVault((s) => s.settings.agent);
 
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -37,6 +41,9 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
   const [fetchingModels, setFetchingModels] = useState(false);
   const [extraModels, setExtraModels] = useState<string[]>([]);
   const [stopInput, setStopInput] = useState('');
+  const [approveReq, setApproveReq] = useState<{ tool: string; args: string } | null>(null);
+  const approveResolve = useRef<((v: boolean) => void) | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const conv = conversations.find((c) => c.id === activeConvId) ?? conversations[0];
@@ -53,12 +60,12 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
 
   const modelOptions = useMemo(() => {
     if (!provider) return [];
-    return [...new Set([...(selectedKey?.models ?? []), ...provider.models], ), ...extraModels];
+    return [...new Set([...(selectedKey?.models ?? []), ...provider.models]), ...extraModels];
   }, [provider, selectedKey, extraModels]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [conv?.messages.length, conv?.messages[conv.messages.length - 1]?.content]);
+  }, [conv?.messages.length, conv?.messages[conv.messages.length - 1]?.content, conv?.messages[conv.messages.length - 1]?.agentTrace?.length]);
 
   const setParams = (patch: Partial<GenParams>) => {
     if (!conv) return;
@@ -79,9 +86,23 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     setFetchingModels(false);
   };
 
+  // ----- Approve/Reject สำหรับ tool อันตราย -----
+  const askApprove = (tool: string, args: string) =>
+    new Promise<boolean>((resolve) => {
+      approveResolve.current = resolve;
+      setApproveReq({ tool, args });
+    });
+  const answerApprove = (v: boolean) => {
+    approveResolve.current?.(v);
+    approveResolve.current = null;
+    setApproveReq(null);
+  };
+
+  // ----- ส่งข้อความ (แชทปกติ หรือ โหมดเอเจนต์ Gemini) -----
   const send = async (overrideText?: string) => {
     const text = (overrideText ?? input).trim();
     if (!text || busy || !conv) return;
+    if (conv.agentMode) return agentSend(text);
     if (!provider) { toast(t('เลือกผู้ให้บริการก่อน', 'Select a provider first'), 'error'); return; }
     const model = conv.model.trim() || provider.models[0] || 'openai';
 
@@ -122,6 +143,80 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     setBusy(false);
   };
 
+  // ----- โหมดเอเจนต์: รัน Gemini Agent Loop แล้วโชว์สถานะในหน้าแชท -----
+  const agentSend = async (text: string) => {
+    if (!conv) return;
+    const st = useVault.getState();
+    const cfg = st.settings.agent;
+    const geminiKeys = st.keys.filter((k) => providerById(k.providerId, st.customProviders)?.kind === 'gemini');
+    const gkey = (cfg.keyId && geminiKeys.find((k) => k.id === cfg.keyId)) || geminiKeys[0];
+    if (!gkey) {
+      toast(t('โหมดเอเจนต์ต้องใช้คีย์ Gemini — ไปเพิ่มที่หน้า API Keys ก่อน', 'Agent mode needs a Gemini key — add one in API Keys first'), 'error');
+      return;
+    }
+    const model = conv.model.trim() || cfg.model || 'gemini-helium';
+
+    setInput('');
+    const userMsg: ChatMessage = { id: uid(), role: 'user', content: text, ts: Date.now() };
+    pushConvMessage(conv.id, userMsg);
+    if (conv.messages.filter((m) => m.role === 'user').length === 0) {
+      updateConversation(conv.id, { title: text.slice(0, 40) });
+    }
+    const aiId = uid();
+    pushConvMessage(conv.id, { id: aiId, role: 'assistant', content: '', model, providerName: 'Gemini Agent', ts: Date.now(), agentTrace: [] });
+    setBusy(true);
+
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    const trace: AgentTraceLine[] = [];
+    const agentCtx: AgentCtx = {
+      githubToken: st.pluginInstances.find((i) => i.defId === 'github')?.config.token || undefined,
+      mcpServers: st.mcpServers,
+      notes: st.notes,
+      upsertNote: (title, content) => st.upsertNote({ title, content }),
+    };
+
+    try {
+      const r = await runGeminiAgentLoop({
+        input: text,
+        key: getKeyValue(gkey.id),
+        model,
+        system:
+          conv.systemPrompt.trim() ||
+          'You are a helpful agent with tools (function calling). Use tools when they help. Answer in the user language (Thai if the user writes Thai).',
+        thinking: cfg.thinking,
+        maxSteps: cfg.maxSteps,
+        ctx: agentCtx,
+        signal: ctrl.signal,
+        approve: askApprove,
+        onEvent: (e) => {
+          if (e.kind === 'answer') {
+            updateConvMessage(conv.id, aiId, { content: e.text, agentTrace: [...trace] });
+          } else {
+            trace.push({ kind: e.kind, text: e.text, toolName: e.toolName });
+            updateConvMessage(conv.id, aiId, { agentTrace: [...trace] });
+          }
+        },
+      });
+      if (r.stopped) updateConvMessage(conv.id, aiId, { content: t('หยุดการทำงานโดยผู้ใช้', 'Stopped by user'), agentTrace: [...trace] });
+      else if (!r.answer.trim()) updateConvMessage(conv.id, aiId, { content: t('(ไม่มีข้อความตอบกลับ)', '(empty response)'), agentTrace: [...trace] });
+    } catch (e) {
+      const msg = (e as Error).message;
+      updateConvMessage(conv.id, aiId, {
+        content: (e as Error).name === 'AbortError' ? t('หยุดการทำงานโดยผู้ใช้', 'Stopped by user') : msg,
+        error: (e as Error).name !== 'AbortError',
+        agentTrace: [...trace],
+      });
+      if (/429|Rate Limit|Quota/i.test(msg)) {
+        toast(t('ติดลิมิต Free Tier ของ Gemini — รอสักครู่หรือปรับโมเดล/max steps ใน Settings', 'Gemini Free Tier limit hit — wait a bit or adjust model/max steps in Settings'), 'info');
+      }
+    }
+    abortRef.current = null;
+    setBusy(false);
+  };
+
+  const stopAgent = () => abortRef.current?.abort();
+
   const regenerate = () => {
     if (!conv || busy) return;
     const lastUser = [...conv.messages].reverse().find((m) => m.role === 'user');
@@ -144,15 +239,38 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
           })}
         </Select>
       </Field>
-      <Field label={t('โมเดล', 'Model')}>
+      <Field label={t('โมเดล', 'Model')} hint={conv.agentMode ? t(`โหมดเอเจนต์ว่าง = ใช้ ${agentCfg.model || 'gemini-helium'} จาก Settings`, `Empty in agent mode = ${agentCfg.model || 'gemini-helium'} from Settings`) : undefined}>
         <div className="flex gap-1.5">
-          <Input list="model-list" value={conv.model} onChange={(e) => updateConversation(conv.id, { model: e.target.value })} placeholder={provider?.models[0]} className="font-mono flex-1" />
+          <Input list="model-list" value={conv.model} onChange={(e) => updateConversation(conv.id, { model: e.target.value })} placeholder={conv.agentMode ? agentCfg.model || 'gemini-helium' : provider?.models[0]} className="font-mono flex-1" />
           <datalist id="model-list">{modelOptions.map((m) => <option key={m} value={m} />)}</datalist>
           <Btn small variant="soft" onClick={fetchModels} disabled={fetchingModels}>
             {fetchingModels ? <Spinner size={13} /> : <RefreshCw size={13} />}
           </Btn>
         </div>
       </Field>
+
+      {/* ===== โหมดเอเจนต์ Gemini ===== */}
+      <ToggleRow
+        icon={<Bot size={14} />}
+        label={t('โหมดเอเจนต์ Gemini', 'Gemini agent mode')}
+        desc={t('ให้ Gemini เรียกใช้เครื่องมือได้ (function calling) พร้อมแสดงสถานะในแชท', 'Let Gemini use tools (function calling) with live status in chat')}
+        checked={!!conv.agentMode}
+        onChange={(v) => updateConversation(conv.id, { agentMode: v })}
+      />
+      {conv.agentMode && (
+        <div className="rounded-xl px-3 py-2.5 text-[11px] space-y-1" style={{ background: 'color-mix(in srgb, var(--acc1) 10%, transparent)', border: '1px solid var(--border)' }}>
+          <div className="flex items-center gap-1.5 font-semibold"><Bot size={12} style={{ color: 'var(--acc2)' }} /> Gemini Agent</div>
+          <div style={{ color: 'var(--text2)' }}>
+            {t('โมเดล:', 'Model:')} <span className="font-mono">{conv.model.trim() || agentCfg.model || 'gemini-helium'}</span>
+            {' · '}Thinking: <span className="font-mono">{agentCfg.thinking}</span>
+            {' · '}Max steps: <span className="font-mono">{agentCfg.maxSteps}</span>
+          </div>
+          <button onClick={() => go('settings')} className="underline" style={{ color: 'var(--acc2)' }}>
+            {t('แก้ไขคีย์/โมเดล/thinking/max steps ในหน้า Settings', 'Change key/model/thinking/max steps in Settings')}
+          </button>
+        </div>
+      )}
+
       <Field label={t('System instructions', 'System instructions')}>
         <TextArea rows={4} value={conv.systemPrompt} onChange={(e) => updateConversation(conv.id, { systemPrompt: e.target.value })} placeholder={t('บุคลิก น้ำเสียง หรือคำสั่งพิเศษสำหรับ AI...', 'Tone, style or special instructions for the model...')} />
       </Field>
@@ -211,7 +329,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     <div className="grid lg:grid-cols-[210px_1fr] xl:grid-cols-[210px_1fr_290px] gap-4">
       {/* ===== รายการบทสนทนา ===== */}
       <div className="space-y-2">
-        <Btn onClick={() => newConversation({ keyId: conv.keyId, model: conv.model, systemPrompt: conv.systemPrompt, params: conv.params })} className="w-full" small>
+        <Btn onClick={() => newConversation({ keyId: conv.keyId, model: conv.model, systemPrompt: conv.systemPrompt, params: conv.params, agentMode: conv.agentMode })} className="w-full" small>
           <MessageSquarePlus size={14} /> {t('บทสนทนาใหม่', 'New chat')}
         </Btn>
         <div className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible pb-1">
@@ -221,7 +339,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
               onClick={() => useVault.setState({ activeConvId: c.id })}
               className={`shrink-0 lg:w-full text-left rounded-xl px-3 py-2 text-xs transition flex items-center gap-2 ${c.id === conv.id ? 'btn-grad' : 'glass hover:border-[var(--acc1)]'}`}
             >
-              <span className="truncate flex-1 max-w-40 lg:max-w-none">{c.title}</span>
+              <span className="truncate flex-1 max-w-40 lg:max-w-none">{c.agentMode ? '⚡ ' : ''}{c.title}</span>
               {c.id === conv.id && conversations.length > 1 && (
                 <span
                   onClick={(e) => { e.stopPropagation(); deleteConversation(c.id); }}
@@ -237,19 +355,25 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
           <Btn small variant="soft" className="w-full" onClick={() => setShowRunSettings(true)}>
             <Settings2 size={13} /> {t('Run settings', 'Run settings')}
           </Btn>
-          <Btn small variant="soft" className="w-full mt-1.5" onClick={() => go('imagestudio')}>
-            <ImageIcon size={13} /> {t('สตูดิโอเจนภาพ', 'Image studio')}
-          </Btn>
         </div>
       </div>
 
       {/* ===== พื้นที่แชท ===== */}
       <div className="space-y-3 min-w-0">
         <Card className="p-3 flex items-center gap-2 flex-wrap">
-          {provider && <ProviderMark provider={provider} size={30} />}
+          {conv.agentMode ? (
+            <div className="w-[30px] h-[30px] rounded-xl btn-grad flex items-center justify-center shrink-0"><Bot size={16} /></div>
+          ) : (
+            provider && <ProviderMark provider={provider} size={30} />
+          )}
           <div className="min-w-0 flex-1">
-            <div className="text-xs font-semibold truncate">{provider?.name ?? '—'}</div>
-            <div className="text-[10px] font-mono truncate" style={{ color: 'var(--text2)' }}>{conv.model || provider?.models[0] || '—'}</div>
+            <div className="text-xs font-semibold truncate flex items-center gap-1.5">
+              {conv.agentMode ? 'Gemini Agent' : provider?.name ?? '—'}
+              {conv.agentMode && <span className="text-[9px] px-1.5 py-0.5 rounded-full btn-grad">AGENT</span>}
+            </div>
+            <div className="text-[10px] font-mono truncate" style={{ color: 'var(--text2)' }}>
+              {conv.agentMode ? (conv.model.trim() || agentCfg.model || 'gemini-helium') : conv.model || provider?.models[0] || '—'}
+            </div>
           </div>
           <Btn small variant="soft" className="xl:hidden" onClick={() => setShowRunSettings(true)}>
             <Settings2 size={13} /> {t('ตั้งค่า', 'Settings')}
@@ -263,13 +387,15 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
               <img src="./img/mascot.png" alt="" className="w-24 h-24 mx-auto rounded-3xl floaty mb-3" />
               <div className="font-semibold">{t('วันนี้ให้ช่วยอะไรดี?', 'How can I help you today?')}</div>
               <div className="text-xs mt-1.5 max-w-sm mx-auto" style={{ color: 'var(--text2)' }}>
-                {t(
-                  `พิมพ์ข้อความได้เลย — ตอนนี้ใช้ ${provider?.name ?? ''} ${provider?.keyless ? '(ฟรี ไม่ต้องใช้คีย์)' : ''}`,
-                  `Type anything — currently using ${provider?.name ?? ''} ${provider?.keyless ? '(free, no key needed)' : ''}`,
-                )}
+                {conv.agentMode
+                  ? t('โหมดเอเจนต์เปิดอยู่ — ลองสั่งงานที่ต้องใช้เครื่องมือ เช่น "คำนวณ 15% ของ 2450 แล้วบันทึกลงโน้ต"', 'Agent mode is on — try a tool task like "calculate 15% of 2450 and save it to a note"')
+                  : t(`พิมพ์ข้อความได้เลย — ตอนนี้ใช้ ${provider?.name ?? ''} ${provider?.keyless ? '(ฟรี ไม่ต้องใช้คีย์)' : ''}`, `Type anything — currently using ${provider?.name ?? ''} ${provider?.keyless ? '(free, no key needed)' : ''}`)}
               </div>
               <div className="flex flex-wrap gap-1.5 justify-center mt-4">
-                {[t('อธิบาย quantum computing ง่าย ๆ', 'Explain quantum computing simply'), t('เขียนเว็บ HTML นับถอยหลัง', 'Write an HTML countdown page'), t('แต่งกลอนไทยเกี่ยวกับ AI', 'Write a Thai poem about AI')].map((q) => (
+                {(conv.agentMode
+                  ? [t('คำนวณ (1234*56)+789 แล้วบันทึกลงโน้ตชื่อ ยอดรวม', 'Calculate (1234*56)+789 and save to a note named total'), t('ขอดู repo GitHub ของฉันหน่อย', 'List my GitHub repositories')]
+                  : [t('อธิบาย quantum computing ง่าย ๆ', 'Explain quantum computing simply'), t('เขียนเว็บ HTML นับถอยหลัง', 'Write an HTML countdown page'), t('แต่งกลอนไทยเกี่ยวกับ AI', 'Write a Thai poem about AI')]
+                ).map((q) => (
                   <button key={q} onClick={() => send(q)} className="glass rounded-xl px-3 py-1.5 text-[11px] hover:border-[var(--acc1)] transition">{q}</button>
                 ))}
               </div>
@@ -287,13 +413,18 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
-            placeholder={t('พิมพ์ข้อความ... (Enter ส่ง, Shift+Enter ขึ้นบรรทัด)', 'Type a message... (Enter to send)')}
+            placeholder={conv.agentMode ? t('สั่งงานเอเจนต์... (มีปุ่มหยุดระหว่างทำงาน)', 'Give the agent a task... (stop button while running)') : t('พิมพ์ข้อความ... (Enter ส่ง, Shift+Enter ขึ้นบรรทัด)', 'Type a message... (Enter to send)')}
             className="flex-1 resize-none"
           />
-          <Btn onClick={() => send()} disabled={busy || !input.trim()} className="!px-4 !py-3">
-            {busy ? <Spinner size={16} /> : <Paperclip className="hidden" size={16} />}
-            {!busy && <Sparkles size={16} />}
-          </Btn>
+          {busy && conv.agentMode ? (
+            <Btn variant="danger" onClick={stopAgent} className="!px-4 !py-3" title={t('หยุดเอเจนต์', 'Stop agent')}>
+              <CircleStop size={16} />
+            </Btn>
+          ) : (
+            <Btn onClick={() => send()} disabled={busy || !input.trim()} className="!px-4 !py-3">
+              {busy ? <Spinner size={16} /> : <Sparkles size={16} />}
+            </Btn>
+          )}
         </div>
         <div className="text-[10px] text-center" style={{ color: 'var(--text2)' }}>
           {t('ส่งตรงจากเครื่องคุณถึงผู้ให้บริการด้วยคีย์ของคุณเอง — ตรวจสอบคำตอบก่อนใช้งานเสมอ', 'Sent directly from your device with your own key — always verify answers')}
@@ -311,6 +442,26 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
       {/* ===== Run settings (มือถือ/แท็บเล็ต) ===== */}
       <Modal open={showRunSettings} onClose={() => setShowRunSettings(false)} title="Run settings">
         {runSettingsContent}
+      </Modal>
+
+      {/* ===== Modal Approve/Reject tool อันตราย ===== */}
+      <Modal open={approveReq !== null} onClose={() => answerApprove(false)} title={t('เอเจนต์ขอใช้เครื่องมือ', 'Agent wants to use a tool')}>
+        {approveReq && (
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 text-sm">
+              <Wrench size={16} style={{ color: 'var(--acc2)' }} />
+              <span className="font-mono font-semibold">{approveReq.tool}</span>
+            </div>
+            <p className="text-xs" style={{ color: 'var(--text2)' }}>
+              {t('เครื่องมือนี้แก้ไข/ลบข้อมูลสำคัญ — อนุญาตให้รันจริงหรือไม่?', 'This tool modifies/deletes important data — allow it to run?')}
+            </p>
+            <pre className="glass rounded-xl p-3 text-[11px] font-mono whitespace-pre-wrap break-all max-h-48 overflow-auto">{approveReq.args}</pre>
+            <div className="flex gap-2">
+              <Btn variant="ghost" onClick={() => answerApprove(false)} className="flex-1">{t('Reject — ไม่อนุญาต', 'Reject')}</Btn>
+              <Btn onClick={() => answerApprove(true)} className="flex-1">{t('Approve — อนุญาต', 'Approve')}</Btn>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );
@@ -345,6 +496,38 @@ function ToggleRow({ icon, label, desc, checked, onChange }: { icon: React.React
   );
 }
 
+// ---------- สถานะเอเจนต์ในแชท ----------
+function TraceLines({ trace }: { trace: AgentTraceLine[] }) {
+  const iconOf = (kind: string) => {
+    const map: Record<string, React.ReactNode> = {
+      status: <Info size={11} style={{ color: 'var(--text2)' }} />,
+      thinking: <Brain size={11} style={{ color: 'var(--acc1)' }} />,
+      tool_call: <Wrench size={11} style={{ color: 'var(--warn)' }} />,
+      tool_result: <Eye size={11} style={{ color: 'var(--ok)' }} />,
+      retry: <RefreshCw size={11} className="text-amber-400" />,
+      stopped: <CircleStop size={11} className="text-amber-400" />,
+      error: <AlertCircle size={11} className="text-red-400" />,
+    };
+    return map[kind] ?? <Info size={11} />;
+  };
+  return (
+    <div className="space-y-1 mb-2 pb-2 border-b" style={{ borderColor: 'var(--border)' }}>
+      {trace.map((l, i) => (
+        <div key={i} className="text-[11px] flex gap-1.5 items-start" style={{ color: 'var(--text2)' }}>
+          <span className="mt-0.5 shrink-0">{iconOf(l.kind)}</span>
+          <span className="min-w-0 break-words">
+            {l.toolName && l.kind === 'tool_call' && <b className="font-mono" style={{ color: 'var(--warn)' }}>{l.toolName}</b>}
+            {l.toolName && l.kind === 'tool_result' && <b className="font-mono" style={{ color: 'var(--ok)' }}>{l.toolName} → </b>}
+            <span className={l.kind === 'tool_result' ? 'font-mono opacity-80' : ''}>
+              {l.text.length > 220 ? l.text.slice(0, 220) + '…' : l.text}
+            </span>
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ---------- ข้อความ + บล็อกโค้ดพร้อมพรีวิว ----------
 function MessageBubble({ m, busy }: { m: ChatMessage; busy: boolean }) {
   const t = useT();
@@ -358,9 +541,10 @@ function MessageBubble({ m, busy }: { m: ChatMessage; busy: boolean }) {
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex gap-2.5">
       <div className="w-8 h-8 rounded-xl glass flex items-center justify-center shrink-0">
-        <Sparkles size={15} style={{ color: 'var(--acc2)' }} />
+        {m.agentTrace ? <Bot size={15} style={{ color: 'var(--acc2)' }} /> : <Sparkles size={15} style={{ color: 'var(--acc2)' }} />}
       </div>
       <div className={`max-w-[88%] min-w-0 rounded-2xl px-3.5 py-2.5 text-sm ${m.error ? 'border border-red-400/50 text-red-300' : ''}`} style={{ background: 'var(--card-solid)', border: m.error ? undefined : '1px solid var(--border)' }}>
+        {m.agentTrace && m.agentTrace.length > 0 && <TraceLines trace={m.agentTrace} />}
         {m.content ? <RichContent text={m.content} /> : busy ? <span className="cursor-blink">▌</span> : null}
         {m.groundings && m.groundings.length > 0 && (
           <div className="mt-2 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
@@ -425,11 +609,11 @@ export function CodeBlock({ lang, code }: { lang: string; code: string }) {
   return (
     <div className="rounded-xl overflow-hidden" style={{ border: '1px solid var(--border)' }}>
       <div className="flex items-center gap-1.5 px-3 py-1.5 text-[10px]" style={{ background: 'rgba(127,127,127,0.12)' }}>
-        <Code2 size={11} />
+        <MessageSquareText size={11} />
         <span className="font-mono flex-1">{lang || 'code'}</span>
         {isHtml && (
           <button onClick={() => setPreview(!preview)} className="px-2 py-0.5 rounded-md hover:bg-white/10 transition">
-            {preview ? t('ซ่อนพรีวิว', 'Hide preview') : t('▶ พรีวิว', '▶ Preview')}
+            {preview ? t('ซ่อนพรีวิว', 'Hide preview') : t('พรีวิว', 'Preview')}
           </button>
         )}
         <button onClick={async () => { const ok = await copyText(code); toast(ok ? t('คัดลอกโค้ดแล้ว', 'Code copied') : 'copy failed', ok ? 'success' : 'error'); }} className="px-2 py-0.5 rounded-md hover:bg-white/10 transition flex items-center gap-1">

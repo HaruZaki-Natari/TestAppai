@@ -5,7 +5,7 @@ import type {
   AgentDef, AgentRun, ApiKeyEntry, ChatMessage, Conversation, CustomPluginDef,
   GeneratedImage, McpServerEntry, NoteItem, PluginInstance, ProviderDef, Settings,
 } from './types';
-import { DEFAULT_GEN_PARAMS } from './types';
+import { DEFAULT_AGENT_SETTINGS, DEFAULT_GEN_PARAMS } from './types';
 import { PROVIDERS, KEYLESS_PROVIDER } from './providers';
 import { DEFAULT_AGENTS } from './agentsCatalog';
 import * as C from './crypto';
@@ -57,6 +57,7 @@ interface VaultStore {
   deleteMcp: (id: string) => void;
 
   setSettings: (patch: Partial<Settings>) => void;
+  setAgentSettings: (patch: Partial<import('./types').AgentSettings>) => void;
 
   // conversations (แชทหลายบทสนทนา)
   newConversation: (init?: Partial<Conversation>) => string;
@@ -100,7 +101,7 @@ export const useVault = create<VaultStore>()(
       customPlugins: [],
       pluginInstances: [],
       mcpServers: [],
-      settings: { lang: 'th', theme: 'dark', accent: 'violet' },
+      settings: { lang: 'th', theme: 'dark', accent: 'violet', agent: { ...DEFAULT_AGENT_SETTINGS } },
       chat: [],
       conversations: [],
       activeConvId: null,
@@ -213,6 +214,13 @@ export const useVault = create<VaultStore>()(
 
       // ---------- SETTINGS ----------
       setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
+      setAgentSettings: (patch) =>
+        set((s) => ({
+          settings: {
+            ...s.settings,
+            agent: { ...DEFAULT_AGENT_SETTINGS, ...(s.settings.agent ?? {}), ...patch },
+          },
+        })),
 
       // ---------- CONVERSATIONS ----------
       newConversation: (init) => {
@@ -428,6 +436,19 @@ export const useVault = create<VaultStore>()(
     }),
     {
       name: 'ai-key-vault-v1',
+      // merge ลึก settings.agent เพื่อให้ผู้ใช้เดิมที่เคยบันทึก state เก่าไม่พัง
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<VaultStore>;
+        return {
+          ...current,
+          ...p,
+          settings: {
+            ...current.settings,
+            ...(p.settings ?? {}),
+            agent: { ...DEFAULT_AGENT_SETTINGS, ...(p.settings?.agent ?? {}) },
+          },
+        };
+      },
       partialize: (s) => ({
         keys: s.keys,
         customProviders: s.customProviders,

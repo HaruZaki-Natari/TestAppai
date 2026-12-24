@@ -1,12 +1,13 @@
 // ===== หน้าตั้งค่า: ธีม, ภาษา, PIN, สำรองข้อมูล =====
 import { useRef, useState } from 'react';
-import { Download, Github, Info, Lock, Moon, Palette, Save, ShieldCheck, Sun, Trash2, TriangleAlert, Unlock, Upload } from 'lucide-react';
-import { useVault } from '../store';
+import { Bot, Download, Github, Info, Lock, Moon, Palette, Save, ShieldCheck, Sun, Trash2, TriangleAlert, Unlock, Upload } from 'lucide-react';
+import { useVault, providerById } from '../store';
+import type { ThinkingLevel } from '../types';
 import { useT } from '../i18n';
 import { ACCENTS } from '../providers';
 import { encryptWithPassword, decryptWithPassword } from '../crypto';
 import {
-  Btn, Card, ConfirmBtn, Field, Input, Modal, SectionTitle, downloadFile, useToast,
+  Btn, Card, ConfirmBtn, Field, Input, Modal, SectionTitle, Select, downloadFile, useToast,
 } from '../components/ui';
 
 export default function SettingsPage() {
@@ -22,6 +23,11 @@ export default function SettingsPage() {
   const importVault = useVault((s) => s.importVault);
   const clearAll = useVault((s) => s.clearAll);
   const keysCount = useVault((s) => s.keys.length);
+  const agentCfg = useVault((s) => s.settings.agent);
+  const setAgentSettings = useVault((s) => s.setAgentSettings);
+  const allKeys = useVault((s) => s.keys);
+  const customProviders = useVault((s) => s.customProviders);
+  const geminiKeys = allKeys.filter((k) => providerById(k.providerId, customProviders)?.kind === 'gemini');
 
   const [pinModal, setPinModal] = useState<'set' | 'remove' | null>(null);
   const [pin1, setPin1] = useState('');
@@ -158,6 +164,63 @@ export default function SettingsPage() {
           <Btn small variant="soft" onClick={() => fileRef.current?.click()}><Upload size={13} /> {t('นำเข้าไฟล์สำรอง', 'Import backup')}</Btn>
         </div>
         <input ref={fileRef} type="file" accept=".json,.aivault,application/json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) onImportFile(f); e.target.value = ''; }} />
+      </Card>
+
+      {/* เอเจนต์ Gemini */}
+      <Card className="p-5 space-y-3">
+        <div className="font-semibold text-sm flex items-center gap-2"><Bot size={15} style={{ color: 'var(--acc2)' }} /> {t('ตั้งค่าเอเจนต์ (Gemini)', 'Agent settings (Gemini)')}</div>
+        <p className="text-xs" style={{ color: 'var(--text2)' }}>
+          {t(
+            'เอเจนต์เชื่อม Google Gemini API โดยตรง — ใช้คีย์จากคลังในแอปนี้เท่านั้น ไม่มีการ hardcode ลงโค้์ด',
+            'The agent calls the Google Gemini API directly — it uses a key from your in-app vault, never hardcoded.',
+          )}
+        </p>
+        <Field label={t('คีย์ Gemini ที่เอเจนต์ใช้', 'Gemini key used by the agent')}>
+          <Select value={agentCfg.keyId} onChange={(e) => setAgentSettings({ keyId: e.target.value })}>
+            <option value="">{t('อัตโนมัติ — ใช้คีย์ Gemini แรกในคลัง', 'Auto — first Gemini key in the vault')}</option>
+            {geminiKeys.map((k) => (
+              <option key={k.id} value={k.id}>{k.label}</option>
+            ))}
+          </Select>
+        </Field>
+        {geminiKeys.length === 0 && (
+          <p className="text-[11px] text-amber-400">
+            {t('ยังไม่มีคีย์ Gemini ในคลัง — ไปเพิ่มที่หน้า API Keys (ผู้ให้บริการ Google Gemini)', 'No Gemini key yet — add one in the API Keys page (Google Gemini provider)')}
+          </p>
+        )}
+        <div className="grid sm:grid-cols-3 gap-3">
+          <Field label={t('โมเดลเริ่มต้น', 'Default model')} hint={t('ปรับชื่อได้ตามต้องการ', 'Editable')}>
+            <Input list="agent-gemini-models" value={agentCfg.model} onChange={(e) => setAgentSettings({ model: e.target.value })} className="font-mono" placeholder="gemini-helium" />
+            <datalist id="agent-gemini-models">
+              {['gemini-helium', 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'].map((m) => (
+                <option key={m} value={m} />
+              ))}
+            </datalist>
+          </Field>
+          <Field label="Thinking level" hint={t('ความลึกในการคิดของโมเดล', 'How deeply the model thinks')}>
+            <Select value={agentCfg.thinking} onChange={(e) => setAgentSettings({ thinking: e.target.value as ThinkingLevel })}>
+              <option value="default">{t('ค่าเริ่มต้น', 'Default')}</option>
+              <option value="low">Low — {t('เร็ว ประหยัดโควตา', 'fast, saves quota')}</option>
+              <option value="medium">Medium</option>
+              <option value="high">High — {t('คิดลึกที่สุด', 'deepest reasoning')}</option>
+            </Select>
+          </Field>
+          <Field label="Max steps" hint={t('รอบสูงสุดต่อ 1 คำสั่ง (1-20)', 'Max loop rounds per task (1-20)')}>
+            <Input
+              type="number"
+              min={1}
+              max={20}
+              value={agentCfg.maxSteps}
+              onChange={(e) => setAgentSettings({ maxSteps: Math.max(1, Math.min(20, Number(e.target.value) || 8)) })}
+            />
+          </Field>
+        </div>
+        <p className="text-[11px]" style={{ color: 'var(--text2)' }}>
+          {t(
+            'เมื่อเจอ 429 Rate Limit / Quota Exceeded (Free Tier) ระบบจะ retry อัตโนมัติแบบ exponential backoff สูงสุด 3 ครั้ง พร้อมแจ้งสถานะในหน้าแชท และ max_steps ช่วยกันวนลูปไม่รู้จบเพื่อประหยัดโควตารายวัน (RPD)',
+            'On 429 Rate Limit / Quota Exceeded (Free Tier) the system auto-retries with exponential backoff up to 3 times, shows status in chat, and max_steps prevents infinite loops to save your daily quota (RPD).',
+          )}
+        </p>
       </Card>
 
       {/* อันตราย */}

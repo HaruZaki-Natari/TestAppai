@@ -23,7 +23,7 @@ export const PROVIDERS: ProviderDef[] = [
     color: '#4285f4', gradient: 'linear-gradient(135deg,#4285f4,#8b5cf6)', icon: 'sparkle',
     keyHint: 'ขึ้นต้นด้วย AIza', keyPrefix: 'AIza',
     baseUrl: 'https://generativelanguage.googleapis.com', docsUrl: 'https://aistudio.google.com/app/apikey',
-    models: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.0-flash'],
+    models: ['gemini-helium', 'gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.0-flash'],
   },
   {
     id: 'openrouter', name: 'OpenRouter', vendor: 'OpenRouter', kind: 'openai',

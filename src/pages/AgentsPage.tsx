@@ -2,10 +2,11 @@
 import { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  Bot, CheckCircle2, ChevronRight, CircleStop, Hand, History, Pencil, Play,
-  Plus, ShieldCheck, ShieldQuestion, Trash2, Zap, XCircle, Wrench,
+  AlertCircle, Bot, Brain, CheckCircle2, ChevronRight, CircleStop, Eye, Hand, History,
+  Info, Pencil, Play, Plus, ShieldCheck, ShieldQuestion, Trash2, Wrench, XCircle, Zap,
 } from 'lucide-react';
 import type { AgentDef, AgentRun, AgentStep, PermissionMode } from '../types';
+import { DEFAULT_GEN_PARAMS } from '../types';
 import { useVault, providerById, uid } from '../store';
 import { useT } from '../i18n';
 import { KEYLESS_PROVIDER } from '../providers';
@@ -52,6 +53,8 @@ export default function AgentsPage() {
   const [editingAgent, setEditingAgent] = useState<AgentDef | null>(null);
   const [confirmReq, setConfirmReq] = useState<{ tool: string; args: string } | null>(null);
   const confirmResolve = useRef<((v: boolean) => void) | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const agentCfg = useVault((s) => s.settings.agent);
 
   const selected = agents.find((a) => a.id === selectedId) ?? null;
   const selKey = keyId ? keys.find((k) => k.id === keyId) : undefined;
@@ -83,6 +86,9 @@ export default function AgentsPage() {
     const userInput = input.trim();
     setInput('');
 
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+
     const pushStep = (s: Omit<AgentStep, 'id' | 'ts'>) => {
       const step: AgentStep = { ...s, id: uid(), ts: Date.now() };
       run.steps = [...run.steps, step];
@@ -106,18 +112,34 @@ export default function AgentsPage() {
         },
         onStep: pushStep,
         confirm: askConfirm,
+        maxIters: agentCfg.maxSteps,
+        signal: ctrl.signal,
+        gen: { ...DEFAULT_GEN_PARAMS, temperature: 0.3, maxTokens: 4096, thinking: agentCfg.thinking },
       });
-      pushStep({ kind: 'answer', text: answer });
-      run.status = 'done';
+      if (ctrl.signal.aborted) {
+        pushStep({ kind: 'info', text: t('ผู้ใช้กดหยุดการทำงาน', 'Stopped by user') });
+        run.status = 'cancelled';
+      } else {
+        pushStep({ kind: 'answer', text: answer });
+        run.status = 'done';
+      }
     } catch (e) {
-      pushStep({ kind: 'error', text: (e as Error).message });
-      run.status = 'error';
-      toast((e as Error).message, 'error');
+      if ((e as Error).name === 'AbortError' || ctrl.signal.aborted) {
+        pushStep({ kind: 'info', text: t('ผู้ใช้กดหยุดการทำงาน', 'Stopped by user') });
+        run.status = 'cancelled';
+      } else {
+        pushStep({ kind: 'error', text: (e as Error).message });
+        run.status = 'error';
+        toast((e as Error).message, 'error');
+      }
     }
+    abortRef.current = null;
     setLiveRun({ ...run });
     upsertRun({ ...run });
     setRunning(false);
   };
+
+  const stopRun = () => abortRef.current?.abort();
 
   const permBadge = (p: PermissionMode) =>
     p === 'auto' ? <Badge kind="warn"><Zap size={10} /> Turbo</Badge>
@@ -255,9 +277,15 @@ export default function AgentsPage() {
               className="flex-1"
               disabled={running}
             />
-            <Btn onClick={startRun} disabled={running || !input.trim()} className="!px-4 !py-3">
-              {running ? <Spinner size={16} /> : <Play size={16} />} {t('รัน', 'Run')}
-            </Btn>
+            {running ? (
+              <Btn variant="danger" onClick={stopRun} className="!px-4 !py-3">
+                <CircleStop size={16} /> {t('หยุด', 'Stop')}
+              </Btn>
+            ) : (
+              <Btn onClick={startRun} disabled={!input.trim()} className="!px-4 !py-3">
+                <Play size={16} /> {t('รัน', 'Run')}
+              </Btn>
+            )}
           </div>
 
           {/* ขั้นตอนการทำงาน (trace) */}
@@ -315,16 +343,25 @@ export default function AgentsPage() {
 // ---------- แสดงขั้นตอนการทำงาน ----------
 function RunTrace({ run }: { run: AgentRun }) {
   const t = useT();
-  const iconOf = (k: AgentStep['kind']) =>
-    k === 'thought' ? '💭' : k === 'tool' ? '🔧' : k === 'obs' ? '👁' : k === 'answer' ? '✅' : k === 'error' ? '⚠️' : 'ℹ️';
+  const iconOf = (k: AgentStep['kind']) => {
+    const map: Record<string, React.ReactNode> = {
+      thought: <Brain size={14} style={{ color: 'var(--acc1)' }} />,
+      tool: <Wrench size={14} style={{ color: 'var(--warn)' }} />,
+      obs: <Eye size={14} style={{ color: 'var(--ok)' }} />,
+      answer: <CheckCircle2 size={14} className="text-emerald-400" />,
+      error: <AlertCircle size={14} className="text-red-400" />,
+      info: <Info size={14} style={{ color: 'var(--text2)' }} />,
+    };
+    return map[k] ?? <Info size={14} />;
+  };
   return (
     <div className="space-y-2">
-      <div className="text-xs font-semibold" style={{ color: 'var(--text2)' }}>
+      <div className="text-xs font-semibold flex items-center gap-2" style={{ color: 'var(--text2)' }}>
         {t('ขั้นตอนการทำงาน', 'Execution trace')} {run.status === 'running' && <Spinner size={12} />}
       </div>
       {run.steps.map((s) => (
         <motion.div key={s.id} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} className="flex gap-2.5">
-          <div className="text-sm w-6 shrink-0 text-center">{iconOf(s.kind)}</div>
+          <div className="w-6 shrink-0 flex justify-center mt-1">{iconOf(s.kind)}</div>
           <div className="min-w-0 flex-1">
             <div className="text-[10px] font-mono mb-0.5" style={{ color: 'var(--text2)' }}>
               {s.kind.toUpperCase()}{s.toolName ? ` · ${s.toolName}` : ''}
