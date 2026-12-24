@@ -20,7 +20,7 @@ import { useT } from '../i18n';
 import { KEYLESS_PROVIDER } from '../providers';
 import { chatStream, fetchKeylessModels, ghBranches, ghRepos, pollinationsImageUrl, testProviderKey, type Grounding } from '../api';
 import CreateRepoModal from '../components/CreateRepoModal';
-import { runGeminiAgentLoop } from '../agent/geminiAgent';
+import { runGeminiAgentLoop, type AgentEvent } from '../agent/geminiAgent';
 import { runOpenAIAgentLoop } from '../agent/openaiAgent';
 import { AGENT_TOOLS, executeToolByName, type AgentCtx } from '../agent/tools';
 import { hapticOk, hapticTap, listenOnce, shareAsImage, speakText, speechInputSupported, stopSpeak } from '../haruFeatures';
@@ -342,6 +342,13 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
       if (provider.keyless) useModel = 'qwen-coder';
     }
 
+    // ----- สถานะการเชื่อมต่อ GitHub สำหรับแชทปกติ: ต่ออยู่ = แนบเครื่องมือให้โมเดลใช้ได้จริง -----
+    const ghTokNote = (cur.disabledConnections ?? []).includes('github') ? '' : (useVault.getState().pluginInstances.find((i) => i.defId === 'github')?.config.token || '');
+    const chatCanUseTools = !!ghTokNote && !opts?.forceFallback && !provider.keyless && !imgs.length && !pdf && (provider.kind === 'openai' || provider.kind === 'gemini');
+    if (ghTokNote && !chatCanUseTools) {
+      sysExtra.push({ role: 'system', content: 'ผู้ใช้เชื่อมต่อ GitHub ไว้แล้ว แต่ข้อความนี้เรียกเครื่องมือไม่ได้ (อาจแนบรูป/ไฟล์ หรือผู้ให้บริการไม่รองรับ) — อย่าตอบว่าทำไม่ได้เฉย ๆ ให้บอกสั้น ๆ ว่าเปิด "โหมดเอเจนต์" จากชิปเหนือช่องพิมพ์ แล้วฮารุทำให้ได้จริง' });
+    }
+
     const history = trimHistory([...baseMessages, userMsg]
       .filter((m) => !m.error && m.content))
       .map((m, idx, arr) => {
@@ -399,6 +406,82 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
         fallbackNote = t(`ตอบโดยโมเดลสำรอง openai-fast (ฟรี ไม่ใช้คีย์) แทน ${useModel} (เพราะโมเดลที่เลือกติด limit)`, `Answered by fallback openai-fast (free, keyless) instead of ${useModel} (selected model hit its limit)`);
       }
       updateConvMessage(conv.id, aiId, { fallbackNote, model: fbModel, providerName: useProvider.name });
+    }
+
+    // ----- Haru Tools in Chat: แชทปกติใช้เครื่องมือที่เชื่อมต่อได้จริง "แบบแอพจริง" โดยไม่ต้องเปิดโหมดเอเจนต์ -----
+    if (chatCanUseTools && (useProvider.kind === 'openai' || (useProvider.kind === 'gemini' && useKey))) {
+      const stNow = useVault.getState();
+      const disNow = cur.disabledConnections ?? [];
+      const toolNamesAuto = AGENT_TOOLS.map((x) => x.name).filter((n) => {
+        if (disNow.includes('github') && n.startsWith('github_')) return false;
+        if (disNow.includes('mcp') && n.startsWith('mcp_')) return false;
+        return true;
+      });
+      const ctxAuto: AgentCtx = {
+        githubToken: ghTokNote || undefined,
+        githubBranch: conv.githubRepo?.branch,
+        githubRepo: conv.githubRepo,
+        mcpServers: disNow.includes('mcp') ? [] : stNow.mcpServers.filter((m) => m.enabled !== false),
+        notes: stNow.notes,
+        upsertNote: (title, content) => stNow.upsertNote({ title, content }),
+      };
+      const sysAuto =
+        (conv.systemPrompt.trim() ? conv.systemPrompt.trim() + '\n' : '') +
+        memorySystem().map((m) => m.content).join('\n') +
+        '\nYou are Haru. ตอบภาษาของผู้ใช้ด้วย Markdown เรียบร้อย กระชับ. คุณมีเครื่องมือที่เชื่อมต่อกับบัญชีผู้ใช้จริงและเรียกใช้ได้ทันที (GitHub ของผู้ใช้ โน้ต เครื่องคิดเลข ฯลฯ) — เมื่อผู้ใช้ขอสิ่งที่เครื่องมือทำได้ ให้เรียกเครื่องมือแล้วทำให้จริง อย่าตอบว่าทำไม่ได้. งานเขียน/ลบ ระบบจะถามผู้ใช้เพื่ออนุญาตก่อนเสมอ. ถ้าไม่ต้องใช้เครื่องมือก็ตอบตามปกติได้เลย' +
+        (conv.githubRepo ? `\nGitHub repo เป้าหมายของแชทนี้: ${conv.githubRepo.owner}/${conv.githubRepo.repo} branch ${conv.githubRepo.branch} — ใช้ repo/branch นี้เป็นหลักเสมอ` : '');
+      const histAuto = [...baseMessages, userMsg]
+        .filter((m) => !m.error && m.content)
+        .slice(-10)
+        .map((m) => ({ role: m.role, content: m.content }));
+      const traceAuto: AgentTraceLine[] = [];
+      const ctrlAuto = new AbortController();
+      abortRef.current = ctrlAuto;
+      const onEvAuto = (e: AgentEvent) => {
+        if (e.kind === 'answer') {
+          updateConvMessage(conv.id, aiId, { content: e.text, agentTrace: [...traceAuto] });
+        } else {
+          traceAuto.push({ kind: e.kind, text: e.text, toolName: e.toolName });
+          updateConvMessage(conv.id, aiId, { agentTrace: [...traceAuto] });
+        }
+      };
+      try {
+        let ansAuto = '';
+        let stoppedAuto = false;
+        if (useProvider.kind === 'gemini' && useKey) {
+          const r = await runGeminiAgentLoop({
+            input: userContent, key: useKey, model: fbModel.startsWith('gemini') ? fbModel : 'gemini-2.5-flash', baseUrl: useBase,
+            system: sysAuto, thinking: agentCfg.thinking, maxSteps: 5, toolNames: toolNamesAuto, ctx: ctxAuto,
+            onEvent: onEvAuto, approve: askApprove, autoApproveTools: [], signal: ctrlAuto.signal, retries: 2,
+          });
+          ansAuto = r.answer; stoppedAuto = r.stopped;
+        } else {
+          const r = await runOpenAIAgentLoop({
+            input: userContent, history: histAuto, provider: useProvider, key: useKey, baseUrl: useBase, model: fbModel,
+            system: sysAuto, maxSteps: 5, toolNames: toolNamesAuto, ctx: ctxAuto,
+            onEvent: onEvAuto, approve: askApprove, autoApproveTools: [], signal: ctrlAuto.signal,
+          });
+          ansAuto = r.answer; stoppedAuto = r.stopped;
+        }
+        abortRef.current = null;
+        updateConvMessage(conv.id, aiId, {
+          content: stoppedAuto ? t('หยุดการทำงานโดยผู้ใช้', 'Stopped by user') : (ansAuto.trim() || t('(ไม่มีข้อความตอบกลับ)', '(empty response)')),
+          agentTrace: [...traceAuto],
+          ...(fallbackNote ? { fallbackNote } : {}),
+        });
+        if (ansAuto.trim()) {
+          bumpUsage(selectedKey?.id ?? 'free', ansAuto.length);
+          hapticOk();
+          if (autoSpeak) speakText(ansAuto, lang === 'th' ? 'th-TH' : 'en-US');
+        }
+        setBusy(false);
+        window.setTimeout(() => inputRef.current?.focus(), 100);
+        return;
+      } catch {
+        // เครื่องมือขัดข้อง → ล้างร่องรอย แล้วตกไปแชทสตรีมปกติทันที (ผู้ใช้ต้องไม่เจอ error เพราะฟีเจอร์ใหม่)
+        abortRef.current = null;
+        updateConvMessage(conv.id, aiId, { agentTrace: [] });
+      }
     }
 
     let acc = '';
@@ -808,6 +891,10 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     updateConversation(conv.id, { disabledConnections: next });
   };
   const agentSpeed: 'ask' | 'auto' = conv.agentSpeed ?? (selectedAgentDef?.permission === 'auto' ? 'auto' : 'ask');
+  const stComp = useVault.getState();
+  const ghConnOn = !disabledConns.includes('github') && !!stComp.pluginInstances.find((i) => i.defId === 'github')?.config.token;
+  const mcpConnOn = !disabledConns.includes('mcp') && stComp.mcpServers.some((m) => m.enabled !== false);
+  const anyConnOn = ghConnOn || mcpConnOn;
 
   // ----- GitHub repo/branch picker ประจำแชท (แบบ Arena) -----
   const ghToken = pluginInstances.find((i) => i.defId === 'github')?.config.token || '';
@@ -1137,10 +1224,10 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
             <button
               onClick={() => setConnSheetOpen(true)}
               className="flex items-center gap-1 text-[11px] font-medium px-2.5 py-1.5 rounded-full hover:bg-white/5 transition"
-              style={{ color: disabledConns.length ? 'var(--warn)' : 'var(--text2)' }}
+              style={{ color: disabledConns.length ? 'var(--warn)' : anyConnOn ? 'var(--ok, #34d399)' : 'var(--text2)' }}
               title={t('เปิด-ปิดการเชื่อมต่อในแชทนี้', 'Toggle connections for this chat')}
             >
-              <Plug size={12} /> {t('เชื่อมต่อ', 'Connections')}
+              <Plug size={12} /> {anyConnOn ? t('ต่ออยู่ · ใช้เครื่องมือได้', 'Connected · tools ready') : t('เชื่อมต่อ', 'Connections')}
               {disabledConns.length > 0 && <span className="text-[9px] px-1 rounded-full" style={{ background: 'color-mix(in srgb, var(--warn) 20%, transparent)' }}>{disabledConns.length}</span>}
             </button>
             <div className="flex-1" />
