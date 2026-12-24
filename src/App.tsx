@@ -298,6 +298,22 @@ export default function App() {
     if (useVault.getState().pin) useVault.setState({ locked: true });
   }, []);
 
+  // ----- สำรองอัตโนมัติวันละครั้งในเครื่อง (กันข้อมูลหาย) -----
+  useEffect(() => {
+    if (locked) return;
+    const st = useVault.getState();
+    if (Date.now() - st.settings.autoBackupAt < 20 * 3600 * 1000) return;
+    if (st.conversations.length === 0 && st.keys.length === 0) return;
+    const tm = window.setTimeout(() => {
+      try {
+        localStorage.setItem('haru.autobackup', useVault.getState().exportVault());
+        setSettings({ autoBackupAt: Date.now() });
+      } catch { /* พื้นที่ไม่พอ — ข้าม */ }
+    }, 4000);
+    return () => window.clearTimeout(tm);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locked]);
+
   const go = useCallback((p: PageId) => {
     setPage(p);
     setDrawerOpen(false);
@@ -366,10 +382,10 @@ export default function App() {
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={page}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0 }}
-                    transition={{ duration: 0.12 }}
+                    transition={{ duration: 0.16, ease: 'easeOut' }}
                   >
                     <Suspense fallback={<div className="py-24 flex justify-center"><Spinner size={26} /></div>}>
                       {pages[page]}
@@ -400,7 +416,7 @@ export default function App() {
                       <img src="./img/app-icon.png" alt="" className="w-9 h-9 rounded-[30%]" />
                       <div className="min-w-0 flex-1">
                         <div className="font-bold grad-text leading-tight">Haru AI</div>
-                        <div className="text-[10px]" style={{ color: 'var(--text2)' }}>v4.8.0 · {t('ผู้ช่วย AI ส่วนตัว', 'Personal AI')}</div>
+                        <div className="text-[10px]" style={{ color: 'var(--text2)' }}>v5.0.0 · {t('ผู้ช่วย AI ส่วนตัว', 'Personal AI')}</div>
                       </div>
                       <button onClick={() => setDrawerOpen(false)} className="p-2 rounded-xl hover:bg-white/5 transition"><X size={16} /></button>
                     </div>

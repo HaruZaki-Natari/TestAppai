@@ -87,7 +87,17 @@ jobs:
             keytool -genkeypair -v -keystore .keystore/release.keystore -alias aikeyvault \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -storepass aikeyvault -keypass aikeyvault \
-              -dname "CN=AI Key Vault, OU=Mobile, O=HaruZaki, C=TH"
+              -dname "CN=Haru AI, OU=Mobile, O=HaruZaki, C=TH"
+          fi
+
+      - name: ตรึงลายเซ็นถาวรจาก repo (ทุก build ใช้ดวงเดียวกัน — อัปเดตทับได้ตลอดชีพ)
+        run: |
+          if [ -f signing/keystore-main.b64 ]; then
+            mkdir -p .keystore
+            base64 -d signing/keystore-main.b64 > .keystore/release.keystore
+            echo "ใช้ลายเซ็นถาวรจาก signing/keystore-main.b64 แล้ว"
+          else
+            echo "ยังไม่มีไฟล์ลายเซ็นถาวร — ใช้ keystore เดิมของ build นี้ไปก่อน"
           fi
 
       - name: บันทึกลายเซ็น keystore ประจำสาขานี้ลง repo (ตรึงลายเซ็น ติดตั้งทับได้ตลอด)

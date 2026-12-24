@@ -1,6 +1,6 @@
 // ===== หน้าตั้งค่า: ธีม, ภาษา, PIN, สำรองข้อมูล =====
 import { useRef, useState } from 'react';
-import { Bot, Download, Github, Info, Lock, Moon, Palette, Save, ShieldCheck, Sun, Trash2, TriangleAlert, Unlock, Upload, Brain, RefreshCw, Fingerprint, BarChart3, CloudDownload, Plus, X, UserCircle2, CloudUpload, Sparkles } from 'lucide-react';
+import { Bot, Download, ExternalLink, Github, Info, Lock, Moon, Palette, Save, ShieldCheck, Sun, Trash2, TriangleAlert, Unlock, Upload, Brain, RefreshCw, Fingerprint, BarChart3, CloudDownload, Plus, X, UserCircle2, CloudUpload, Sparkles, Zap } from 'lucide-react';
 import { useVault, providerById } from '../store';
 import type { ThinkingLevel } from '../types';
 import { useT } from '../i18n';
@@ -26,6 +26,7 @@ export default function SettingsPage() {
   const clearAll = useVault((s) => s.clearAll);
   const keysCount = useVault((s) => s.keys.length);
   const agentCfg = useVault((s) => s.settings.agent);
+  const [oauthGuideOpen, setOauthGuideOpen] = useState(false);
   const setAgentSettings = useVault((s) => s.setAgentSettings);
   const allKeys = useVault((s) => s.keys);
   const customProviders = useVault((s) => s.customProviders);
@@ -182,6 +183,28 @@ export default function SettingsPage() {
             {t('สำรองล่าสุดเมื่อ', 'Last backup')}: {new Date(settings.lastBackupAt).toLocaleString()}
           </div>
         )}
+        {settings.lastBackupAt > 0 && Date.now() - settings.lastBackupAt > 7 * 24 * 3600 * 1000 && (
+          <div className="rounded-xl px-3 py-2 text-[11px]" style={{ background: 'color-mix(in srgb, var(--warn) 12%, transparent)', color: 'var(--warn)' }}>
+            {t('ไม่ได้สำรองไฟล์มานานเกิน 7 วันแล้ว — กด "สำรองข้อมูลทั้งแอป" เก็บไว้ทีนะ', 'No backup file in over 7 days — tap "Back up everything" to stay safe')}
+          </div>
+        )}
+        {settings.autoBackupAt > 0 && (
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="text-[10px]" style={{ color: 'var(--text2)' }}>
+              {t('สำรองอัตโนมัติในเครื่องล่าสุด', 'Latest on-device auto-backup')}: {new Date(settings.autoBackupAt).toLocaleString()}
+            </div>
+            <Btn small variant="ghost" onClick={() => {
+              try {
+                const raw = localStorage.getItem('haru.autobackup');
+                if (!raw) { toast(t('ยังไม่มีสำรองอัตโนมัติ', 'No auto-backup yet'), 'error'); return; }
+                const r = useVault.getState().importVault(raw);
+                toast(r.ok ? t('กู้คืนจากสำรองอัตโนมัติแล้ว', 'Restored from auto-backup') : r.message, r.ok ? 'success' : 'error');
+              } catch (e) { toast((e as Error).message, 'error'); }
+            }}>
+              <RefreshCw size={12} /> {t('กู้คืนจากสำรองอัตโนมัติ', 'Restore auto-backup')}
+            </Btn>
+          </div>
+        )}
         <div className="pt-1 border-t" style={{ borderColor: 'var(--border)' }}>
           <div className="text-xs font-semibold mb-1.5 flex items-center gap-1.5"><CloudUpload size={13} style={{ color: 'var(--acc1)' }} /> {t('ซิงก์ด้วย Google (ทางเลือก)', 'Google sync (optional)')}</div>
           <p className="text-[11px] mb-2" style={{ color: 'var(--text2)' }}>
@@ -190,7 +213,27 @@ export default function SettingsPage() {
           <Field label="Google OAuth Client ID" hint={t('รูปแบบ: xxxxx.apps.googleusercontent.com', 'Format: xxxxx.apps.googleusercontent.com')}>
             <Input value={settings.googleClientId} onChange={(e) => setSettings({ googleClientId: e.target.value.trim() })} placeholder="xxxxxx.apps.googleusercontent.com" className="font-mono !text-xs" />
           </Field>
+          <Btn small variant="ghost" onClick={() => setOauthGuideOpen(true)}>
+            <UserCircle2 size={12} /> {t('วิธสมัคร OAuth Client ID (เอารูปโปรไฟล์ Google จริง)', 'How to get an OAuth Client ID (real Google profile)')}
+          </Btn>
         </div>
+      </Card>
+
+      {/* ===== ความเร็ว & โควตา (Item 19) ===== */}
+      <Card className="p-5 space-y-3">
+        <div className="font-semibold text-sm flex items-center gap-2"><Zap size={15} style={{ color: 'var(--acc2)' }} /> {t('ความเร็ว & โควตา Free Tier', 'Speed & free-tier quota')}</div>
+        <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text2)' }}>
+          {t('ทำไมในแอปช้ากว่า AI Studio? — AI Studio ใช้โควตาภายในของ Google ส่วน API สาธารณะฟรีถูกจำกัดต่อนาที ฮารุจึงไม่สลับโมเดลให้เองเงียบ ๆ เด็ดขาด ถ้าติด limit จะถามคุณก่อนเสมอ และคำตอบจากโมเดลสำรองจะติดป้ายบอกชัดเจน', 'Why slower than AI Studio? — AI Studio uses Google\u2019s internal quota; the public free API is rate-limited per minute. Haru never switches models silently — on a limit it always asks first, and fallback answers are clearly labeled.')}
+        </p>
+        <button onClick={() => setSettings({ autoFallbackOnLimit: !settings.autoFallbackOnLimit })} className="w-full flex items-center gap-3 text-left glass rounded-xl px-3 py-2.5 hover:border-[var(--acc1)] transition">
+          <span className="flex-1 min-w-0">
+            <span className="block text-xs font-medium">{t('อนุญาตให้สลับโมเดลสำรองอัตโนมัติเมื่อติด limit', 'Allow automatic fallback on rate limit')}</span>
+            <span className="block text-[10px]" style={{ color: 'var(--text2)' }}>{t('ปิดไว้ก่อน (แนะนำ) — เปิดแล้วฮารุจะสลับให้ทันทีโดยไม่ถาม พร้อมติดป้ายบนคำตอบ', 'Off by default (recommended) — when on, Haru switches instantly without asking, still labeling the answer')}</span>
+          </span>
+          <span className={`w-9 h-5 rounded-full transition relative shrink-0 ${settings.autoFallbackOnLimit ? 'btn-grad' : 'bg-white/10'}`}>
+            <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${settings.autoFallbackOnLimit ? 'left-[18px]' : 'left-0.5'}`} />
+          </span>
+        </button>
       </Card>
 
       {/* ความปลอดภัย */}
@@ -361,7 +404,7 @@ export default function SettingsPage() {
       <Card className="p-4 space-y-3">
         <div className="font-semibold text-sm flex items-center gap-2"><CloudDownload size={15} style={{ color: 'var(--acc1)' }} /> {t('อัปเดตแอป', 'App update')}</div>
         <div className="text-xs" style={{ color: 'var(--text2)' }}>
-          Haru AI v4.8.0 · {t('ติดตั้งเมื่อ', 'Installed')} {new Date(installedAt).toLocaleDateString()}
+          Haru AI v5.0.0 · {t('ติดตั้งเมื่อ', 'Installed')} {new Date(installedAt).toLocaleDateString()}
         </div>
         <Btn small variant="soft" disabled={checkingUpdate} onClick={async () => {
           setCheckingUpdate(true);
@@ -400,7 +443,7 @@ export default function SettingsPage() {
       <Card className="p-5 space-y-2">
         <div className="font-semibold text-sm flex items-center gap-2"><Info size={14} style={{ color: 'var(--acc2)' }} /> {t('เกี่ยวกับแอป', 'About')}</div>
         <div className="text-xs space-y-1" style={{ color: 'var(--text2)' }}>
-          <p><b className="grad-text">Haru AI</b> v4.8.0 — {t('ผู้ช่วย AI ส่วนตัวสุดน่ารัก — คลังคีย์ + เอเจนต์ + ปลั๊กอิน + MCP + แชท AI ในที่เดียว', 'Your adorable personal AI — key vault + agents + plugins + MCP + chat in one app')}</p>
+          <p><b className="grad-text">Haru AI</b> v5.0.0 — {t('ผู้ช่วย AI ส่วนตัวสุดน่ารัก — คลังคีย์ + เอเจนต์ + ปลั๊กอิน + MCP + แชท AI ในที่เดียว', 'Your adorable personal AI — key vault + agents + plugins + MCP + chat in one app')}</p>
           <p>{t('สร้างด้วย React + TypeScript + Capacitor · เข้ารหัส AES-GCM 256 · ข้อมูลเก็บในเครื่องคุณ 100%', 'Built with React + TypeScript + Capacitor · AES-GCM 256 encryption · 100% local-first')}</p>
           <a href="https://github.com/HaruZaki-Natari/TestAppai" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-[var(--acc2)] transition">
             <Github size={13} /> github.com/HaruZaki-Natari/TestAppai
@@ -435,6 +478,32 @@ export default function SettingsPage() {
           <Btn onClick={pwModal === 'export' ? exportEncrypted : doImportEncrypted} className="w-full">
             {pwModal === 'export' ? <><Download size={15} /> {t('เข้ารหัสและดาวน์โหลด', 'Encrypt & download')}</> : <><Upload size={15} /> {t('ถอดรหัสและนำเข้า', 'Decrypt & import')}</>}
           </Btn>
+        </div>
+      </Modal>
+      {/* Modal คู่มือสมัคร Google OAuth Client ID */}
+      <Modal open={oauthGuideOpen} onClose={() => setOauthGuideOpen(false)} title={t('เปิดใช้ Google Sign-In เต็มรูปแบบ (มีรูปโปรไฟล์)', 'Enable full Google Sign-In (real avatar)')}>
+        <div className="space-y-3 text-xs leading-relaxed">
+          <p style={{ color: 'var(--text2)' }}>
+            {t('ตอนนี้แอปเลือกบัญชี Google จากเครื่องได้แล้ว (v4.6) แต่การดึง "รูปโปรไฟล์+ชื่อจริงจาก Google" แบบแอป Grok ต้องมี OAuth Client ID ของคุณเอง สมัครฟรี ทำตามนี้ ~5 นาที:', 'The app already picks device Google accounts (v4.6), but fetching your real Google avatar & name needs your own OAuth Client ID. It is free — about 5 minutes:')}
+          </p>
+          {[
+            t('เข้า console.cloud.google.com แล้วล็อกอิน Google ของคุณ', 'Open console.cloud.google.com and sign in'),
+            t('สร้าง Project ใหม่ (ตั้งชื่ออะไรก็ได้ เช่น Haru AI)', 'Create a new project (any name, e.g. Haru AI)'),
+            t('ไปที่ APIs & Services → OAuth consent screen → เลือก External → กรอกชื่อแอป+อีเมล → Save', 'APIs & Services → OAuth consent screen → External → app name + email → Save'),
+            t('ไปที่ Credentials → Create Credentials → OAuth client ID → ประเภท Web application → Create', 'Credentials → Create Credentials → OAuth client ID → Web application → Create'),
+            t('คัดลอก Client ID (ลงท้าย .apps.googleusercontent.com) มาวางในช่อง Google OAuth Client ID ในการ์ดนี้', 'Copy the Client ID (ends with .apps.googleusercontent.com) into the field on this card'),
+          ].map((step, i) => (
+            <div key={i} className="flex gap-2.5">
+              <span className="w-5 h-5 rounded-full btn-grad text-white text-[10px] font-bold flex items-center justify-center shrink-0">{i + 1}</span>
+              <span>{step}</span>
+            </div>
+          ))}
+          <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--acc2)' }}>
+            <ExternalLink size={12} /> console.cloud.google.com/apis/credentials
+          </a>
+          <div className="rounded-xl px-3 py-2 text-[10px]" style={{ background: 'color-mix(in srgb, var(--ok) 10%, transparent)', color: 'var(--text2)' }}>
+            {t('ได้ Client ID แล้วบอกฮารุได้เลย เวอร์ชันหน้าจะเปิดดึงรูปโปรไฟล์จริงให้สมบูรณ์', 'Once you have a Client ID, tell Haru — the next build will enable real avatar fetching fully')}
+          </div>
         </div>
       </Modal>
     </div>
