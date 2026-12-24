@@ -193,6 +193,101 @@ const EXECUTORS: Record<string, (args: Record<string, any>, ctx: AgentCtx) => Pr
       return `ลบไฟล์ ${args.path} ออกจาก ${tgt.owner}/${tgt.repo} แล้ว`;
     } catch (e) { return ghFriendlyError(e, ctx.githubToken); }
   },
+  github_list_workflows: async (args, ctx) => {
+    if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
+    const tgt = resolveRepoTarget(args, ctx);
+    if ('error' in tgt) return 'Tool error: ' + tgt.error;
+    try {
+      const r = await api.ghListWorkflows(ctx.githubToken, tgt.owner, tgt.repo);
+      const wf = (r.workflows ?? []).filter((w: any) => w.state === 'active');
+      if (!wf.length) return 'repo นี้ยังไม่มี GitHub Actions workflow — สร้างไฟล์ .github/workflows/*.yml ด้วย github_write_file ก่อน (ตั้ง trigger on: push แล้วมันจะรันเองอัตโนมัติ)';
+      return wf.map((w: any) => `${w.name} (id: ${w.id}) — ${w.path}`).join('\n');
+    } catch (e) { return ghFriendlyError(e, ctx.githubToken); }
+  },
+  github_run_workflow: async (args, ctx) => {
+    if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
+    const tgt = resolveRepoTarget(args, ctx);
+    if ('error' in tgt) return 'Tool error: ' + tgt.error;
+    try {
+      const ref = args.ref ? String(args.ref) : (ctx.githubRepo?.branch ?? ctx.githubBranch ?? 'main');
+      await api.ghDispatchWorkflow(ctx.githubToken, tgt.owner, tgt.repo, String(args.workflow), ref);
+      return `สั่งรัน workflow ${args.workflow} บน branch ${ref} สำเร็จ — ดูผลด้วย github_list_runs ในอีก 1-3 นาที`;
+    } catch (e) { return ghFriendlyError(e, ctx.githubToken); }
+  },
+  github_list_runs: async (args, ctx) => {
+    if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
+    const tgt = resolveRepoTarget(args, ctx);
+    if ('error' in tgt) return 'Tool error: ' + tgt.error;
+    try {
+      const r = await api.ghListRuns(ctx.githubToken, tgt.owner, tgt.repo);
+      const runs = r.workflow_runs ?? [];
+      if (!runs.length) return 'ยังไม่มีประวัติการรัน workflow ใน repo นี้';
+      return runs.map((x: any) => `#${x.id} ${x.name} — ${x.status}${x.conclusion ? ' / ' + x.conclusion : ''} (branch ${x.head_branch})${x.conclusion === 'failure' ? ' ← ใช้ github_run_jobs ดูว่าพังขั้นไหน' : ''}`).join('\n');
+    } catch (e) { return ghFriendlyError(e, ctx.githubToken); }
+  },
+  github_run_jobs: async (args, ctx) => {
+    if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
+    const tgt = resolveRepoTarget(args, ctx);
+    if ('error' in tgt) return 'Tool error: ' + tgt.error;
+    try {
+      const r = await api.ghRunJobs(ctx.githubToken, tgt.owner, tgt.repo, String(args.run_id));
+      const jobs = r.jobs ?? [];
+      if (!jobs.length) return 'ไม่พบงานย่อยของ run นี้';
+      return jobs.map((j: any) => `${j.name}: ${j.conclusion ?? j.status}\n  ขั้นตอน: ${(j.steps ?? []).map((s: any) => `${s.name}=${s.conclusion ?? s.status}`).join(', ')}`).join('\n');
+    } catch (e) { return ghFriendlyError(e, ctx.githubToken); }
+  },
+  github_create_release: async (args, ctx) => {
+    if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
+    const tgt = resolveRepoTarget(args, ctx);
+    if ('error' in tgt) return 'Tool error: ' + tgt.error;
+    try {
+      const tag = String(args.tag ?? '').trim();
+      if (!tag) return 'Tool error: ต้องระบุ tag เช่น v0.1';
+      const r = await api.ghCreateRelease(ctx.githubToken, tgt.owner, tgt.repo, tag, args.name ? String(args.name) : tag, args.body ? String(args.body) : undefined);
+      return `สร้าง release ${tag} สำเร็จ: ${r.html_url}`;
+    } catch (e) { return ghFriendlyError(e, ctx.githubToken); }
+  },
+  github_create_branch: async (args, ctx) => {
+    if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
+    const tgt = resolveRepoTarget(args, ctx);
+    if ('error' in tgt) return 'Tool error: ' + tgt.error;
+    try {
+      const branch = String(args.branch ?? '').trim();
+      if (!branch) return 'Tool error: ต้องระบุชื่อ branch ใหม่';
+      await api.ghCreateBranch(ctx.githubToken, tgt.owner, tgt.repo, branch, args.from ? String(args.from) : undefined);
+      return `สร้าง branch ${branch} ใน ${tgt.owner}/${tgt.repo} สำเร็จ`;
+    } catch (e) { return ghFriendlyError(e, ctx.githubToken); }
+  },
+  github_search_repos: async (args, ctx) => {
+    if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
+    try {
+      const r = await api.ghSearchRepos(ctx.githubToken, String(args.query));
+      const items = r.items ?? [];
+      if (!items.length) return 'ไม่พบ repo ที่ตรงคำค้น';
+      return items.map((x: any) => `${x.full_name} ★${x.stargazers_count} — ${(x.description ?? '').slice(0, 100)}`).join('\n');
+    } catch (e) { return ghFriendlyError(e, ctx.githubToken); }
+  },
+  web_search: async (args) => {
+    const q = String(args.query ?? '').trim();
+    if (!q) return 'Tool error: ต้องมีคำค้น (query)';
+    // DuckDuckGo Instant Answer (JSON ทางการ ฟรี ไม่ใช้คีย์)
+    try {
+      const j = await api.webGetJson(`https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1&skip_disambig=1`);
+      const parts: string[] = [];
+      if (j.AbstractText) parts.push(j.AbstractText + (j.AbstractURL ? ` (${j.AbstractURL})` : ''));
+      if (j.Answer) parts.push('คำตอบ: ' + j.Answer);
+      const rel = (j.RelatedTopics ?? []).slice(0, 5).map((t: any) => t.Text).filter(Boolean);
+      if (rel.length) parts.push('ที่เกี่ยวข้อง:\n- ' + rel.join('\n- '));
+      if (parts.length) return parts.join('\n').slice(0, 1500);
+    } catch { /* ต่อไป Wikipedia */ }
+    try {
+      const lang = /[\u0E00-\u0E7F]/.test(q) ? 'th' : 'en';
+      const j = await api.webGetJson(`https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&format=json&srlimit=4&origin=*`);
+      const hits = (j.query?.search ?? []).map((s: any) => `${s.title}: ${String(s.snippet ?? '').replace(/<[^>]+>/g, '')}`);
+      if (hits.length) return 'ผลจาก Wikipedia:\n- ' + hits.join('\n- ');
+    } catch { /* เน็ตล่ม */ }
+    return 'ไม่พบผลการค้นหาสำหรับคำนี้ ลองใช้คำอื่น';
+  },
   mcp_list_tools: async (_args, ctx) => {
     if (!ctx.mcpServers.length) return 'ยังไม่ได้ตั้งค่า MCP server';
     const out: string[] = [];
