@@ -1,9 +1,13 @@
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, Blocks, KeyRound, MessagesSquare, Network, ShieldCheck, ShieldAlert, Sparkles, Zap } from 'lucide-react';
+import {
+  ArrowRight, Bot, Blocks, Github, Image as ImageIcon, KeyRound, MessagesSquare,
+  Network, ShieldCheck, ShieldAlert, Sparkles,
+} from 'lucide-react';
 import { useVault } from '../store';
 import { useT } from '../i18n';
-import { PROVIDERS } from '../providers';
+import { FREE_AI_LINKS, KEYLESS_PROVIDER, PROVIDERS } from '../providers';
+import { ProviderMark } from '../components/icons';
 import { Btn, Card, SectionTitle, type PageId } from '../components/ui';
 
 export default function Dashboard({ go }: { go: (p: PageId) => void }) {
@@ -13,20 +17,37 @@ export default function Dashboard({ go }: { go: (p: PageId) => void }) {
   const pluginInstances = useVault((s) => s.pluginInstances);
   const mcpServers = useVault((s) => s.mcpServers);
   const pin = useVault((s) => s.pin);
-  const settings = useVault((s) => s.settings);
+  const runs = useVault((s) => s.runs);
+  const images = useVault((s) => s.images);
+  const conversations = useVault((s) => s.conversations);
 
   const allProviders = useMemo(() => [...PROVIDERS, ...customProviders], [customProviders]);
   const okCount = keys.filter((k) => k.lastTest?.ok).length;
-  const favCount = keys.filter((k) => k.favorite).length;
 
   const stats = [
-    { icon: KeyRound, label: t('API Keys ในคลัง', 'API Keys'), value: keys.length, sub: t(`ใช้ได้ ${okCount} · บันทึก ${favCount}`, `${okCount} verified · ${favCount} favorites`), page: 'keys' as PageId },
-    { icon: Blocks, label: t('ปลั๊กอินที่ต่อ', 'Plugins'), value: pluginInstances.length, sub: t('GitHub และอื่น ๆ', 'GitHub & more'), page: 'plugins' as PageId },
-    { icon: Network, label: t('MCP Servers', 'MCP Servers'), value: mcpServers.length, sub: t('Model Context Protocol', 'Model Context Protocol'), page: 'mcp' as PageId },
-    { icon: MessagesSquare, label: t('ข้อความแชท', 'Chat messages'), value: 0, sub: t('พร้อมคุยกับ AI', 'Ready to chat'), page: 'chat' as PageId },
+    { icon: KeyRound, label: t('API Keys ในคลัง', 'API Keys'), value: keys.length, sub: t(`ทดสอบผ่าน ${okCount}`, `${okCount} verified`), page: 'keys' as PageId },
+    { icon: MessagesSquare, label: t('บทสนทนา', 'Conversations'), value: conversations.length, sub: t('แชทได้แม้ไม่ใช้คีย์', 'Chat even without keys'), page: 'chat' as PageId },
+    { icon: Bot, label: t('เอเจนต์', 'Agent runs'), value: runs.length, sub: t('ผู้ช่วยทำงานอัตโนมัติ', 'Automated helpers'), page: 'agents' as PageId },
+    { icon: Blocks, label: t('ปลั๊กอินที่ต่อ', 'Plugins'), value: pluginInstances.length, sub: 'GitHub · Marketplace', page: 'plugins' as PageId },
   ];
-  const chatCount = useVault((s) => s.chat.length);
-  stats[3].value = chatCount;
+
+  const features: { icon: typeof Bot; img: string; title: string; desc: string; page: PageId }[] = [
+    {
+      icon: Bot, img: './img/agent-code.png', page: 'agents',
+      title: t('ระบบเอเจนต์', 'Agent system'),
+      desc: t('สั่งงานเอเจนต์ให้ใช้เครื่องมือจริง — รันโค้ด ยิง API สร้าง GitHub repo พร้อมระบบสิทธิ์ Default/Turbo/Custom', 'Agents that really use tools — run code, call APIs, create GitHub repos, with Default/Turbo/Custom permissions'),
+    },
+    {
+      icon: Github, img: './img/agent-github.png', page: 'githubstudio',
+      title: 'GitHub Studio',
+      desc: t('ให้ AI สร้างโปรเจกต์แล้ว push ขึ้น GitHub จริง + แก้ไขไฟล์/สร้าง issue จากในแอป', 'Let AI build a project & push it to GitHub + edit files/create issues in-app'),
+    },
+    {
+      icon: ImageIcon, img: './img/hero-imagegen.png', page: 'imagestudio',
+      title: t('สตูดิโอเจนภาพ', 'Image studio'),
+      desc: t('เจนภาพด้วย AI ฟรีไม่จำกัด ไม่ต้องใช้ API key พร้อมแกลเลอรีส่วนตัว', 'Unlimited free AI images, no API key needed, with personal gallery'),
+    },
+  ];
 
   return (
     <div className="space-y-5">
@@ -36,24 +57,27 @@ export default function Dashboard({ go }: { go: (p: PageId) => void }) {
         className="rounded-3xl p-6 sm:p-8 relative overflow-hidden"
         style={{ background: 'linear-gradient(135deg, color-mix(in srgb, var(--acc1) 28%, transparent), color-mix(in srgb, var(--acc2) 22%, transparent))', border: '1px solid var(--border)' }}
       >
-        <div className="absolute -right-8 -top-8 w-40 h-40 rounded-full floaty" style={{ background: 'radial-gradient(circle, color-mix(in srgb, var(--acc2) 40%, transparent), transparent 70%)' }} />
-        <div className="flex items-center gap-2 text-xs font-medium mb-2" style={{ color: 'var(--text2)' }}>
-          <Sparkles size={14} /> AI KEY VAULT · v1.0.0
-        </div>
-        <h1 className="text-2xl sm:text-3xl font-bold leading-snug">
-          {t('สวัสดี 👋 คลัง AI ของคุณ', 'Hello 👋 Your AI Vault')} <br />
-          <span className="grad-text">{t('พร้อมใช้งานแล้ว', 'is ready to go')}</span>
-        </h1>
-        <p className="text-sm mt-2 max-w-lg" style={{ color: 'var(--text2)' }}>
-          {t(
-            'เก็บ API Key ของ AI ทุกค่ายไว้ในที่เดียว ต่อปลั๊กอินอย่าง GitHub เพิ่มปลั๊กอินเอง เชื่อมต่อ MCP และแชทกับ AI ได้ในแอปเดียว — ข้อมูลทั้งหมดเก็บในเครื่องคุณ 100%',
-            'All your AI API keys in one place. Connect plugins like GitHub, build your own, hook up MCP servers and chat with AI — everything stays on your device.',
-          )}
-        </p>
-        <div className="flex flex-wrap gap-2 mt-5">
-          <Btn onClick={() => go('keys')}><KeyRound size={16} /> {t('เพิ่ม API Key', 'Add API Key')}</Btn>
-          <Btn variant="soft" onClick={() => go('chat')}><MessagesSquare size={16} /> {t('แชทกับ AI', 'Chat with AI')}</Btn>
-          <Btn variant="soft" onClick={() => go('plugins')}><Zap size={16} /> {t('ต่อปลั๊กอิน', 'Connect plugins')}</Btn>
+        <div className="flex flex-col sm:flex-row items-center gap-5">
+          <img src="./img/mascot.png" alt="" className="w-24 h-24 rounded-3xl floaty shrink-0 shadow-2xl" />
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-xs font-medium mb-1.5" style={{ color: 'var(--text2)' }}>
+              <Sparkles size={14} /> AI KEY VAULT · v2.0
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-bold leading-snug">
+              {t('คลัง AI ของคุณ', 'Your AI vault')} <span className="grad-text">{t('อัปเกรดเป็น v2 แล้ว', 'is now v2')}</span>
+            </h1>
+            <p className="text-sm mt-2 max-w-xl" style={{ color: 'var(--text2)' }}>
+              {t(
+                'แชทสไตล์ AI Studio ครบทุกพารามิเตอร์ · เอเจนต์ทำงานอัตโนมัติพร้อมระบบสิทธิ์ · GitHub Studio สร้างโปรเจกต์ด้วย AI · ตลาดปลั๊กอิน · MCP · เจนภาพฟรีไม่ใช้คีย์ — ข้อมูลทั้งหมดอยู่ในเครื่องคุณ',
+                'AI Studio-style chat with every parameter · autonomous agents with permission control · GitHub Studio that builds projects with AI · plugin marketplace · MCP · free keyless image generation — all on your device',
+              )}
+            </p>
+            <div className="flex flex-wrap gap-2 mt-4">
+              <Btn onClick={() => go('chat')}><MessagesSquare size={16} /> {t('แชทเลย (ฟรีไม่ใช้คีย์)', 'Chat now (free, no key)')}</Btn>
+              <Btn variant="soft" onClick={() => go('agents')}><Bot size={16} /> {t('สั่งงานเอเจนต์', 'Run an agent')}</Btn>
+              <Btn variant="soft" onClick={() => go('keys')}><KeyRound size={16} /> {t('เพิ่ม API Key', 'Add API key')}</Btn>
+            </div>
+          </div>
         </div>
       </motion.div>
 
@@ -74,18 +98,48 @@ export default function Dashboard({ go }: { go: (p: PageId) => void }) {
         ))}
       </div>
 
+      {/* ===== ฟีเจอร์ใหม่ ===== */}
+      <div>
+        <SectionTitle>{t('ระบบใหม่ใน v2', 'New in v2')}</SectionTitle>
+        <div className="grid sm:grid-cols-3 gap-3">
+          {features.map((f, i) => (
+            <motion.div key={i} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.06 * i }}>
+              <Card className="overflow-hidden h-full flex flex-col" onClick={() => go(f.page)}>
+                <div className="h-28 overflow-hidden">
+                  <img src={f.img} alt="" className="w-full h-full object-cover" />
+                </div>
+                <div className="p-4 flex-1 flex flex-col">
+                  <div className="font-semibold text-sm flex items-center gap-2"><f.icon size={15} style={{ color: 'var(--acc2)' }} /> {f.title}</div>
+                  <p className="text-xs mt-1 flex-1" style={{ color: 'var(--text2)' }}>{f.desc}</p>
+                  <div className="text-[11px] mt-2 flex items-center gap-1 font-medium" style={{ color: 'var(--acc2)' }}>
+                    {t('เปิดใช้งาน', 'Open')} <ArrowRight size={11} />
+                  </div>
+                </div>
+              </Card>
+            </motion.div>
+          ))}
+        </div>
+      </div>
+
       {/* ===== ผู้ให้บริการ AI ===== */}
       <div>
         <SectionTitle right={<Btn small variant="ghost" onClick={() => go('keys')}>{t('จัดการ', 'Manage')} <ArrowRight size={13} /></Btn>}>
-          {t('ผู้ให้บริการ AI ที่รองรับ', 'Supported AI Providers')}
+          {t('ผู้ให้บริการ AI ที่รองรับ', 'Supported AI providers')}
         </SectionTitle>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+          <Card className="p-3 flex items-center gap-3" onClick={() => go('chat')}>
+            <ProviderMark provider={KEYLESS_PROVIDER} size={36} />
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-semibold truncate">Pollinations</div>
+              <div className="text-[10px]" style={{ color: 'var(--ok)' }}>{t('ฟรี · ไม่ใช้คีย์', 'Free · keyless')}</div>
+            </div>
+          </Card>
           {allProviders.map((p) => {
             const count = keys.filter((k) => k.providerId === p.id).length;
             const ok = keys.some((k) => k.providerId === p.id && k.lastTest?.ok);
             return (
               <Card key={p.id} className="p-3 flex items-center gap-3" onClick={() => go('keys')}>
-                <div className="w-9 h-9 rounded-lg flex items-center justify-center text-lg shrink-0" style={{ background: p.gradient }}>{p.emoji}</div>
+                <ProviderMark provider={p} size={36} />
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-semibold truncate">{p.name}</div>
                   <div className="text-[10px]" style={{ color: 'var(--text2)' }}>
@@ -97,6 +151,30 @@ export default function Dashboard({ go }: { go: (p: PageId) => void }) {
             );
           })}
         </div>
+      </div>
+
+      {/* ===== AI ฟรีไม่ต้องใช้คีย์ ===== */}
+      <div>
+        <SectionTitle>{t('AI ฟรี ไม่ต้องใช้ API key', 'Free AI — no API key needed')}</SectionTitle>
+        <Card className="p-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {FREE_AI_LINKS.map((l) => (
+              <a key={l.name} href={l.url} target="_blank" rel="noreferrer" className="glass rounded-xl p-3 hover:border-[var(--acc1)] transition block">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: l.color }} />
+                  <span className="text-xs font-semibold truncate">{l.name}</span>
+                </div>
+                <div className="text-[10px] mt-1 line-clamp-2" style={{ color: 'var(--text2)' }}>{l.desc}</div>
+              </a>
+            ))}
+          </div>
+          <p className="text-[11px] mt-3" style={{ color: 'var(--text2)' }}>
+            {t(
+              'Meta AI ไม่มี API สาธารณะ จึงเปิดผ่านเบราว์เซอร์ได้ — แต่โมเดล Llama ของ Meta ใช้ในแอปนี้ได้จริงผ่าน Groq / HuggingFace (คีย์ฟรี) และแชทในแอปใช้ Pollinations ได้ทันทีโดยไม่ต้องมีคีย์ใด ๆ',
+              'Meta AI has no public API so it opens in the browser — but Meta\'s Llama models work in this app via Groq / HuggingFace (free keys), and in-app chat works instantly via Pollinations without any key.',
+            )}
+          </p>
+        </Card>
       </div>
 
       {/* ===== ความปลอดภัย + เคล็ดลับ ===== */}
@@ -120,12 +198,12 @@ export default function Dashboard({ go }: { go: (p: PageId) => void }) {
           </Btn>
         </Card>
         <Card className="p-5">
-          <div className="font-semibold text-sm mb-2">💡 {t('เคล็ดลับการใช้งาน', 'Tips')}</div>
+          <div className="font-semibold text-sm mb-2 flex items-center gap-2"><Network size={15} /> {t('ลองเล่นดู', 'Things to try')}</div>
           <ul className="text-xs space-y-1.5" style={{ color: 'var(--text2)' }}>
-            <li>• {t('กด "ทดสอบ" ที่การ์ดคีย์เพื่อเช็กว่าคีย์ใช้ได้จริง', 'Press "Test" on a key card to verify it works')}</li>
-            <li>• {t('ลองติดตั้งปลั๊กอิน CoinGecko หรือ DeepWiki MCP ได้โดยไม่ต้องใช้คีย์', 'Try CoinGecko plugin or DeepWiki MCP — no key needed')}</li>
-            <li>• {t('ส่งออก config MCP ไปใช้กับ Claude Desktop / Cursor ได้ทันที', 'Export MCP config for Claude Desktop / Cursor instantly')}</li>
-            <li>• {t('ธีมและภาษาปัจจุบัน: ', 'Current theme/lang: ')}{settings.theme} / {settings.lang.toUpperCase()}</li>
+            <li>• {t('แชทกับ Pollinations ได้เลยโดยไม่ต้องมีคีย์สักตัว', 'Chat with Pollinations without a single key')}</li>
+            <li>• {t('สั่ง GitHub Builder Agent: "สร้าง repo เว็บ portfolio ให้หน่อย"', 'Tell the GitHub Builder Agent: "create a portfolio website repo"')}</li>
+            <li>• {t('เปิด Grounding with Google Search ในแชท (ใช้คีย์ Gemini)', 'Enable Grounding with Google Search in chat (Gemini key)')}</li>
+            <li>• {t('เจนภาพใน Image Studio แล้วดาวน์โหลดเก็บไว้', 'Generate images in Image Studio and download them')}</li>
           </ul>
         </Card>
       </div>

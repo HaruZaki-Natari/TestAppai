@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useState, type ReactNode, type 
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircle, CheckCircle2, Copy, Info, Loader2, X } from 'lucide-react';
 
-export type PageId = 'dashboard' | 'keys' | 'plugins' | 'mcp' | 'chat' | 'settings';
+export type PageId = 'dashboard' | 'keys' | 'plugins' | 'mcp' | 'chat' | 'agents' | 'githubstudio' | 'imagestudio' | 'settings';
 
 // ---------- Toast ----------
 type ToastKind = 'success' | 'error' | 'info';
@@ -151,10 +151,16 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
 }
 
 // ---------- Small helpers ----------
-export function EmptyState({ emoji, title, desc, action }: { emoji: string; title: string; desc?: string; action?: ReactNode }) {
+export function EmptyState({ emoji, image, title, desc, action }: { emoji?: string; image?: string; title: string; desc?: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center text-center py-14 px-6">
-      <div className="text-5xl mb-3 floaty">{emoji}</div>
+    <div className="flex flex-col items-center justify-center text-center py-12 px-6">
+      {image ? (
+        <img src={image} alt="" className="w-24 h-24 rounded-3xl floaty mb-3" />
+      ) : emoji ? (
+        <div className="text-5xl mb-3 floaty">{emoji}</div>
+      ) : (
+        <img src="./img/mascot.png" alt="" className="w-24 h-24 rounded-3xl floaty mb-3" />
+      )}
       <div className="font-semibold text-lg">{title}</div>
       {desc && <div className="text-sm mt-1 max-w-sm" style={{ color: 'var(--text2)' }}>{desc}</div>}
       {action && <div className="mt-5">{action}</div>}

@@ -1,14 +1,16 @@
-// ===== หน้าปลั๊กอิน: GitHub + ปลั๊กอินสำเร็จรูป + สร้างเอง =====
-import { useEffect, useState } from 'react';
+// ===== หน้าปลั๊กอินสไตล์ Marketplace: ค้นหา + หมวดหมู่ + Featured + ติดตั้ง/สร้างเอง =====
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  ChevronDown, ChevronUp, Download, ExternalLink, Github, Pencil, Play, Plus, RefreshCw, Trash2, Upload,
+  ChevronDown, ChevronUp, Download, ExternalLink, Github, LayoutGrid, Pencil, Play, Plus,
+  RefreshCw, Search, Trash2, Upload, Package,
 } from 'lucide-react';
 import type { CustomPluginDef, HttpMethod } from '../types';
 import { useVault, uid } from '../store';
 import { useT } from '../i18n';
 import { ghRepos, ghUser, runPluginAction, type ActionResult } from '../api';
-import { GITHUB_PLUGIN_ID, PLUGIN_TEMPLATES, newEmptyPlugin } from '../builtinPlugins';
+import { GITHUB_PLUGIN_ID, PLUGIN_CATEGORIES, PLUGIN_TEMPLATES, newEmptyPlugin } from '../builtinPlugins';
+import { Glyph } from '../components/icons';
 import {
   Badge, Btn, Card, ConfirmBtn, CopyBtn, EmptyState, Field, Input, Modal,
   SectionTitle, Select, Spinner, TextArea, downloadFile, useToast,
@@ -21,52 +23,153 @@ export default function PluginsPage() {
   const customPlugins = useVault((s) => s.customPlugins);
   const upsertCustomPlugin = useVault((s) => s.upsertCustomPlugin);
   const installPlugin = useVault((s) => s.installPlugin);
+  const [tab, setTab] = useState<'market' | 'installed'>('market');
+  const [q, setQ] = useState('');
+  const [cat, setCat] = useState('ทั้งหมด');
   const [builderOpen, setBuilderOpen] = useState(false);
   const [builderDef, setBuilderDef] = useState<CustomPluginDef | null>(null);
   const [importOpen, setImportOpen] = useState(false);
 
   const myInstances = pluginInstances.filter((i) => i.defId !== GITHUB_PLUGIN_ID);
+  const featured = PLUGIN_TEMPLATES.find((p) => p.featured)!;
+
+  const marketList = useMemo(() => {
+    const qq = q.trim().toLowerCase();
+    return PLUGIN_TEMPLATES.filter((p) => !p.featured)
+      .filter((p) => (cat === 'ทั้งหมด' ? true : p.category === cat))
+      .filter((p) => !qq || p.name.toLowerCase().includes(qq) || (p.description ?? '').toLowerCase().includes(qq));
+  }, [q, cat]);
 
   const installTemplate = (tpl: CustomPluginDef) => {
     upsertCustomPlugin({ ...tpl, actions: tpl.actions.map((a) => ({ ...a })) });
     installPlugin(tpl.id);
-    toast(t(`ติดตั้ง ${tpl.name} แล้ว 🎉`, `${tpl.name} installed 🎉`));
+    toast(t(`ติดตั้ง ${tpl.name} แล้ว`, `${tpl.name} installed`));
   };
-
   const openNewBuilder = () => { setBuilderDef(null); setBuilderOpen(true); };
   const openEditBuilder = (d: CustomPluginDef) => { setBuilderDef(d); setBuilderOpen(true); };
 
+  const tplCard = (tpl: CustomPluginDef) => {
+    const installed = pluginInstances.some((i) => i.defId === tpl.id);
+    return (
+      <Card key={tpl.id} className="p-4 flex flex-col gap-2.5">
+        <div className="flex items-center gap-3">
+          <Glyph name={tpl.icon ?? 'plug'} gradient={`linear-gradient(135deg, ${tpl.color}44, ${tpl.color}18)`} size={42} />
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-semibold truncate flex items-center gap-1.5">{tpl.name}</div>
+            <div className="text-[10px] truncate" style={{ color: 'var(--text2)' }}>{tpl.category}</div>
+          </div>
+        </div>
+        <p className="text-xs flex-1" style={{ color: 'var(--text2)' }}>{tpl.description}</p>
+        {tpl.needsOAuthNote && (
+          <div className="text-[10px] rounded-lg px-2 py-1.5" style={{ background: 'color-mix(in srgb, var(--warn) 12%, transparent)', color: 'var(--warn)' }}>
+            {t('ต้องใช้ OAuth access token ฟรีจาก Google — กดที่ปุ่มคู่มือ', 'Needs a free Google OAuth access token — see docs')}
+          </div>
+        )}
+        <div className="flex gap-1.5">
+          <Btn small variant={installed ? 'ghost' : 'primary'} disabled={installed} onClick={() => installTemplate(tpl)}>
+            {installed ? t('ติดตั้งแล้ว', 'Installed') : t('+ เพิ่ม', '+ Add')}
+          </Btn>
+          {tpl.docsUrl && (
+            <a href={tpl.docsUrl} target="_blank" rel="noreferrer">
+              <Btn small variant="ghost"><ExternalLink size={13} /> {tpl.needsOAuthNote ? t('ขอ token', 'Get token') : t('คู่มือ', 'Docs')}</Btn>
+            </a>
+          )}
+        </div>
+      </Card>
+    );
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <SectionTitle
         right={
           <div className="flex gap-1.5">
             <Btn small variant="ghost" onClick={() => setImportOpen(true)} title={t('นำเข้าปลั๊กอินจาก JSON', 'Import plugin JSON')}><Upload size={14} /></Btn>
-            <Btn small onClick={openNewBuilder}><Plus size={14} /> {t('สร้างปลั๊กอินเอง', 'Build plugin')}</Btn>
+            <Btn small onClick={openNewBuilder}><Plus size={14} /> {t('สร้างเอง', 'Build')}</Btn>
           </div>
         }
       >
-        🧩 {t('ปลั๊กอิน', 'Plugins')}
+        <span className="flex items-center gap-2"><LayoutGrid size={18} /> {t('ปลั๊กอิน', 'Plugins')}</span>
       </SectionTitle>
 
-      {/* ===== GitHub ===== */}
+      {/* GitHub เชื่อมต่อได้จริง — อยู่บนสุดเสมอ */}
       <GitHubPanel />
 
-      {/* ===== ปลั๊กอินของฉัน ===== */}
-      <div>
-        <SectionTitle>{t('ปลั๊กอินของฉัน', 'My plugins')} <span style={{ color: 'var(--text2)' }}>({myInstances.length})</span></SectionTitle>
-        {myInstances.length === 0 ? (
-          <Card>
-            <EmptyState
-              emoji="🔌"
-              title={t('ยังไม่มีปลั๊กอิน', 'No plugins yet')}
-              desc={t('เลือกติดตั้งจากคลังด้านล่าง หรือสร้างปลั๊กอินของคุณเองเพื่อต่อ API ใดก็ได้', 'Install from the catalog below, or build your own to connect any API')}
-              action={<Btn onClick={openNewBuilder}><Plus size={15} /> {t('สร้างปลั๊กอินแรก', 'Build first plugin')}</Btn>}
-            />
-          </Card>
-        ) : (
-          <div className="space-y-3">
-            {myInstances.map((inst) => {
+      {/* แท็บ Marketplace / Installed */}
+      <div className="flex gap-1.5 items-center flex-wrap">
+        <div className="glass rounded-xl p-1 flex gap-1">
+          <button onClick={() => setTab('market')} className={`px-4 py-1.5 rounded-lg text-xs font-medium transition ${tab === 'market' ? 'btn-grad' : 'hover:bg-white/10'}`}>
+            <Search size={12} className="inline mr-1" /> Marketplace
+          </button>
+          <button onClick={() => setTab('installed')} className={`px-4 py-1.5 rounded-lg text-xs font-medium transition ${tab === 'installed' ? 'btn-grad' : 'hover:bg-white/10'}`}>
+            <Package size={12} className="inline mr-1" /> {t('ติดตั้งแล้ว', 'Installed')} ({myInstances.length + (pluginInstances.some((i) => i.defId === GITHUB_PLUGIN_ID) ? 1 : 0)})
+          </button>
+        </div>
+      </div>
+
+      {tab === 'market' ? (
+        <>
+          {/* ค้นหา + หมวดหมู่ */}
+          <div className="space-y-2.5">
+            <div className="relative">
+              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--text2)' }} />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('ค้นหาปลั๊กอิน...', 'Search plugins...')} className="pl-10" />
+            </div>
+            <div className="flex gap-1.5 flex-wrap">
+              {PLUGIN_CATEGORIES.map((c) => (
+                <button key={c} onClick={() => setCat(c)} className={`px-3 py-1.5 rounded-xl text-[11px] font-medium transition ${cat === c ? 'btn-grad' : 'glass hover:border-[var(--acc1)]'}`}>
+                  {c === 'ทั้งหมด' ? t('ทั้งหมด', 'All') : c}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Featured */}
+          {cat === 'ทั้งหมด' && !q && (
+            <Card className="overflow-hidden">
+              <div className="relative h-28 sm:h-36">
+                <img src="./img/marketplace-featured.png" alt="" className="w-full h-full object-cover" />
+                <div className="absolute top-3 left-3"><Badge kind="ok">Featured</Badge></div>
+              </div>
+              <div className="p-4 flex items-center gap-3 flex-wrap">
+                <Glyph name={featured.icon ?? 'blocks'} size={46} gradient="linear-gradient(135deg,#e2e8f044,#e2e8f018)" />
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold">{featured.name}</div>
+                  <div className="text-xs" style={{ color: 'var(--text2)' }}>{featured.description}</div>
+                </div>
+                <div className="flex gap-1.5">
+                  {pluginInstances.some((i) => i.defId === featured.id) ? (
+                    <Btn small variant="ghost" disabled>✓ {t('ติดตั้งแล้ว', 'Installed')}</Btn>
+                  ) : (
+                    <Btn small onClick={() => installTemplate(featured)}>+ {t('เพิ่ม', 'Add')}</Btn>
+                  )}
+                  <a href={featured.docsUrl} target="_blank" rel="noreferrer"><Btn small variant="ghost">{t('รายละเอียด', 'Details')}</Btn></a>
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {/* กริดปลั๊กอิน */}
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {marketList.map(tplCard)}
+          </div>
+          {marketList.length === 0 && (
+            <Card><EmptyState emoji="" title={t('ไม่พบปลั๊กอินที่ค้นหา', 'No matching plugins')} /></Card>
+          )}
+        </>
+      ) : (
+        <div className="space-y-3">
+          {myInstances.length === 0 ? (
+            <Card>
+              <EmptyState
+                emoji=""
+                title={t('ยังไม่มีปลั๊กอินที่ติดตั้ง', 'No installed plugins')}
+                desc={t('เลือกจาก Marketplace หรือสร้างปลั๊กอินของคุณเองเพื่อต่อ API ใดก็ได้', 'Pick from the Marketplace or build your own to connect any API')}
+                action={<Btn onClick={() => setTab('market')}><Search size={15} /> {t('เปิด Marketplace', 'Open Marketplace')}</Btn>}
+              />
+            </Card>
+          ) : (
+            myInstances.map((inst) => {
               const def = customPlugins.find((d) => d.id === inst.defId);
               if (!def) return null;
               return (
@@ -74,44 +177,11 @@ export default function PluginsPage() {
                   <PluginRunner instanceId={inst.id} def={def} onEdit={() => openEditBuilder(def)} />
                 </motion.div>
               );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* ===== คลังปลั๊กอิน ===== */}
-      <div>
-        <SectionTitle>{t('คลังปลั๊กอินสำเร็จรูป', 'Plugin catalog')}</SectionTitle>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {PLUGIN_TEMPLATES.map((tpl) => {
-            const installed = pluginInstances.some((i) => i.defId === tpl.id);
-            return (
-              <Card key={tpl.id} className="p-4 flex flex-col gap-2">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0" style={{ background: tpl.color + '26', border: `1px solid ${tpl.color}55` }}>
-                    {tpl.emoji}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold truncate">{tpl.name}</div>
-                    <div className="text-[11px] truncate" style={{ color: 'var(--text2)' }}>{tpl.baseUrl}</div>
-                  </div>
-                </div>
-                <p className="text-xs flex-1" style={{ color: 'var(--text2)' }}>{tpl.description}</p>
-                <div className="flex gap-1.5">
-                  <Btn small variant={installed ? 'ghost' : 'primary'} disabled={installed} onClick={() => installTemplate(tpl)}>
-                    {installed ? t('✓ ติดตั้งแล้ว', '✓ Installed') : t('ติดตั้ง', 'Install')}
-                  </Btn>
-                  {tpl.docsUrl && (
-                    <a href={tpl.docsUrl} target="_blank" rel="noreferrer">
-                      <Btn small variant="ghost"><ExternalLink size={13} /></Btn>
-                    </a>
-                  )}
-                </div>
-              </Card>
-            );
-          })}
+            })
+          )}
+          <Btn variant="soft" onClick={openNewBuilder} className="w-full"><Plus size={15} /> {t('สร้างปลั๊กอินของคุณเอง — ต่อ API อะไรก็ได้ในโลก', 'Build your own plugin — connect any API in the world')}</Btn>
         </div>
-      </div>
+      )}
 
       <PluginBuilderModal open={builderOpen} onClose={() => setBuilderOpen(false)} initial={builderDef} />
       <ImportPluginModal open={importOpen} onClose={() => setImportOpen(false)} />
@@ -184,7 +254,7 @@ function GitHubPanel() {
       }
       if (instance) updatePluginInstance(instance.id, { config: cfg });
       else installPlugin(GITHUB_PLUGIN_ID, cfg);
-      toast(t('เชื่อมต่อ GitHub สำเร็จ 🎉', 'GitHub connected 🎉'));
+      toast(t('เชื่อมต่อ GitHub สำเร็จ', 'GitHub connected'));
       setToken('');
       setUsername('');
     } catch (e) {
@@ -212,7 +282,7 @@ function GitHubPanel() {
             GitHub <Badge kind={instance ? 'ok' : 'neutral'}>{instance ? t('เชื่อมต่อแล้ว', 'Connected') : t('ยังไม่เชื่อมต่อ', 'Not connected')}</Badge>
           </div>
           <div className="text-xs" style={{ color: 'var(--text2)' }}>
-            {t('ดูโปรไฟล์และ repo ของคุณจาก GitHub ได้จริง', 'View your real GitHub profile and repositories')}
+            {t('ดูโปรไฟล์/repo และปลดล็อก GitHub Studio กับ GitHub Builder Agent', 'View profile/repos and unlock GitHub Studio & the GitHub Builder Agent')}
           </div>
         </div>
         {instance && (
@@ -225,7 +295,7 @@ function GitHubPanel() {
 
       {!instance ? (
         <div className="space-y-3">
-          <Field label={t('Personal Access Token (แนะนำ)', 'Personal Access Token (recommended)')} hint={t('สร้างได้ที่ github.com/settings/tokens — ใส่สิทธิ์แค่ repo/read ก็พอ', 'Create at github.com/settings/tokens — repo/read scope is enough')}>
+          <Field label={t('Personal Access Token (แนะนำ)', 'Personal Access Token (recommended)')} hint={t('สร้างได้ที่ github.com/settings/tokens — ใช้สิทธิ์ repo', 'Create at github.com/settings/tokens — repo scope')}>
             <Input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="ghp_xxxxxxxxxxxx" className="font-mono" />
           </Field>
           <Field label={t('หรือดูข้อมูลสาธารณะจากชื่อผู้ใช้', 'Or view public data by username')}>
@@ -264,12 +334,9 @@ function GitHubPanel() {
             <div className="grid sm:grid-cols-2 gap-2">
               {repos.slice(0, 8).map((r: any) => (
                 <a key={r.id} href={r.html_url} target="_blank" rel="noreferrer" className="glass rounded-xl p-3 hover:border-[var(--acc1)] transition block">
-                  <div className="text-xs font-semibold truncate flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full shrink-0" style={{ background: r.language ? 'var(--acc2)' : 'var(--text2)' }} />
-                    {r.name}
-                  </div>
+                  <div className="text-xs font-semibold truncate">{r.name}</div>
                   {r.description && <div className="text-[11px] truncate mt-0.5" style={{ color: 'var(--text2)' }}>{r.description}</div>}
-                  <div className="text-[10px] mt-1" style={{ color: 'var(--text2)' }}>⭐ {r.stargazers_count} · 🍴 {r.forks_count}</div>
+                  <div className="text-[10px] mt-1" style={{ color: 'var(--text2)' }}>★ {r.stargazers_count} · {r.language ?? '—'}</div>
                 </a>
               ))}
             </div>
@@ -321,9 +388,7 @@ function PluginRunner({ instanceId, def, onEdit }: { instanceId: string; def: Cu
   return (
     <Card className="p-4">
       <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0" style={{ background: def.color + '26', border: `1px solid ${def.color}55` }}>
-          {def.emoji}
-        </div>
+        <Glyph name={def.icon ?? 'plug'} gradient={`linear-gradient(135deg, ${def.color}44, ${def.color}18)`} size={40} />
         <div className="min-w-0 flex-1">
           <div className="text-sm font-semibold truncate">{instance.name || def.name}</div>
           <div className="text-[11px] font-mono truncate" style={{ color: 'var(--text2)' }}>{def.baseUrl || '—'}</div>
@@ -342,7 +407,7 @@ function PluginRunner({ instanceId, def, onEdit }: { instanceId: string; def: Cu
       {open && (
         <div className="mt-4 space-y-3">
           {needsToken && (
-            <Field label={t('API Token / Key ของปลั๊กอินนี้', 'API token / key for this plugin')}>
+            <Field label={def.id === 'tpl-discord' || def.id === 'tpl-slack' ? 'Webhook URL' : t('API Token / Key ของปลั๊กอินนี้', 'API token / key for this plugin')}>
               <Input
                 type="password"
                 value={instance.config.token ?? ''}
@@ -403,18 +468,18 @@ function PluginBuilderModal({ open, onClose, initial }: { open: boolean; onClose
 
   const set = (patch: Partial<CustomPluginDef>) => setDef({ ...def, ...patch });
   const METHODS: HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
-  const EMOJIS = ['🔌', '🌐', '⚡', '🧪', '🛰️', '🎮', '📊', '🤖'];
+  const ICONS = ['plug', 'blocks', 'globe', 'bolt', 'code', 'database', 'message', 'atom', 'wrench', 'rocket'];
 
   const save = () => {
     if (!def.name.trim()) { toast(t('ตั้งชื่อปลั๊กอินก่อน', 'Plugin name required'), 'error'); return; }
-    if (!def.baseUrl.trim() && !def.actions.every((a) => /^https?:\/\//.test(a.path))) {
+    if (!def.baseUrl.trim() && !def.actions.every((a) => /^https?:\/\//.test(a.path) || a.path.includes('{{token}}'))) {
       toast(t('ใส่ Base URL (หรือใช้ URL เต็มในทุก action)', 'Base URL required (or absolute URLs in actions)'), 'error');
       return;
     }
     const clean: CustomPluginDef = { ...def, name: def.name.trim(), baseUrl: def.baseUrl.trim() };
     upsertCustomPlugin(clean);
     installPlugin(clean.id);
-    toast(t('บันทึกปลั๊กอินแล้ว 🎉', 'Plugin saved 🎉'));
+    toast(t('บันทึกปลั๊กอินแล้ว', 'Plugin saved'));
     setLoadedId(null);
     onClose();
   };
@@ -428,8 +493,10 @@ function PluginBuilderModal({ open, onClose, initial }: { open: boolean; onClose
           </Field>
           <Field label={t('ไอคอน', 'Icon')}>
             <div className="flex gap-1.5 flex-wrap">
-              {EMOJIS.map((e) => (
-                <button key={e} onClick={() => set({ emoji: e })} className={`w-9 h-9 rounded-xl transition ${def.emoji === e ? 'btn-grad' : 'glass'}`}>{e}</button>
+              {ICONS.map((ic) => (
+                <button key={ic} onClick={() => set({ icon: ic })} className={`rounded-xl transition p-0.5 ${def.icon === ic ? 'ring-2 ring-[var(--acc1)]' : 'opacity-60 hover:opacity-100'}`}>
+                  <Glyph name={ic} size={32} />
+                </button>
               ))}
             </div>
           </Field>
@@ -452,10 +519,9 @@ function PluginBuilderModal({ open, onClose, initial }: { open: boolean; onClose
           )}
         </div>
         <p className="text-[11px]" style={{ color: 'var(--text2)' }}>
-          {t('💡 token ที่กรอกตอนติดตั้งจะถูกแทนใน path/body ด้วย {{token}} และช่อง input ด้วย {input}', '💡 The token you enter is substituted as {{token}} and input as {input} in path/body')}
+          {t('token ที่กรอกตอนติดตั้งจะถูกแทนใน path/body ด้วย {{token}} และช่อง input ด้วย {input}', 'The token is substituted as {{token}} and input as {input} in path/body')}
         </p>
 
-        {/* Headers */}
         <Field label={t('Headers เพิ่มเติม', 'Extra headers')}>
           <div className="space-y-2">
             {(def.headers ?? []).map((h, i) => (
@@ -469,7 +535,6 @@ function PluginBuilderModal({ open, onClose, initial }: { open: boolean; onClose
           </div>
         </Field>
 
-        {/* Actions */}
         <Field label={t('Actions (คำสั่งที่เรียกใช้ได้)', 'Actions')}>
           <div className="space-y-3">
             {def.actions.map((a, i) => (
@@ -521,7 +586,7 @@ function ImportPluginModal({ open, onClose }: { open: boolean; onClose: () => vo
       const clean: CustomPluginDef = { ...newEmptyPlugin(), ...d, id: d.id || 'plug-' + Math.random().toString(36).slice(2, 10) };
       upsertCustomPlugin(clean);
       installPlugin(clean.id);
-      toast(t(`นำเข้า ${clean.name} แล้ว 🎉`, `${clean.name} imported 🎉`));
+      toast(t(`นำเข้า ${clean.name} แล้ว`, `${clean.name} imported`));
       setText('');
       onClose();
     } catch {

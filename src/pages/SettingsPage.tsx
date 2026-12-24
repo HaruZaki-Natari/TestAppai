@@ -1,6 +1,6 @@
 // ===== หน้าตั้งค่า: ธีม, ภาษา, PIN, สำรองข้อมูล =====
 import { useRef, useState } from 'react';
-import { Download, Github, Lock, Moon, ShieldCheck, Sun, Trash2, Unlock, Upload } from 'lucide-react';
+import { Download, Github, Info, Lock, Moon, Palette, Save, ShieldCheck, Sun, Trash2, TriangleAlert, Unlock, Upload } from 'lucide-react';
 import { useVault } from '../store';
 import { useT } from '../i18n';
 import { ACCENTS } from '../providers';
@@ -84,11 +84,11 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-5">
-      <SectionTitle>⚙️ {t('ตั้งค่า', 'Settings')}</SectionTitle>
+      <SectionTitle><span className="flex items-center gap-2"><Palette size={17} /> {t('ตั้งค่า', 'Settings')}</span></SectionTitle>
 
       {/* ธีมและภาษา */}
       <Card className="p-5 space-y-4">
-        <div className="font-semibold text-sm">🎨 {t('หน้าตาแอป', 'Appearance')}</div>
+        <div className="font-semibold text-sm flex items-center gap-2"><Palette size={14} style={{ color: 'var(--acc2)' }} /> {t('หน้าตาแอป', 'Appearance')}</div>
         <div className="grid sm:grid-cols-2 gap-4">
           <Field label={t('ภาษา', 'Language')}>
             <div className="flex gap-2">
@@ -120,7 +120,7 @@ export default function SettingsPage() {
 
       {/* ความปลอดภัย */}
       <Card className="p-5 space-y-3">
-        <div className="font-semibold text-sm">🔒 {t('ความปลอดภัย', 'Security')}</div>
+        <div className="font-semibold text-sm flex items-center gap-2"><Lock size={14} style={{ color: 'var(--acc2)' }} /> {t('ความปลอดภัย', 'Security')}</div>
         {pin ? (
           <>
             <div className="flex items-center gap-2 text-sm">
@@ -148,7 +148,7 @@ export default function SettingsPage() {
 
       {/* สำรองข้อมูล */}
       <Card className="p-5 space-y-3">
-        <div className="font-semibold text-sm">💾 {t('สำรองและย้ายข้อมูล', 'Backup & transfer')}</div>
+        <div className="font-semibold text-sm flex items-center gap-2"><Save size={14} style={{ color: 'var(--acc2)' }} /> {t('สำรองและย้ายข้อมูล', 'Backup & transfer')}</div>
         <p className="text-xs" style={{ color: 'var(--text2)' }}>
           {t(`ตอนนี้มี ${keysCount} คีย์ในคลัง — ส่งออกเพื่อย้ายเครื่องหรือสำรองข้อมูล`, `${keysCount} key(s) in vault — export to back up or move devices`)}
         </p>
@@ -162,7 +162,7 @@ export default function SettingsPage() {
 
       {/* อันตราย */}
       <Card className="p-5 space-y-3">
-        <div className="font-semibold text-sm text-red-400">⚠️ {t('พื้นที่อันตราย', 'Danger zone')}</div>
+        <div className="font-semibold text-sm text-red-400 flex items-center gap-2"><TriangleAlert size={14} /> {t('พื้นที่อันตราย', 'Danger zone')}</div>
         <p className="text-xs" style={{ color: 'var(--text2)' }}>
           {t('ล้างคีย์ ปลั๊กอิน MCP และแชททั้งหมดออกจากเครื่องนี้ — ย้อนกลับไม่ได้', 'Removes all keys, plugins, MCP servers and chats from this device — irreversible')}
         </p>
@@ -173,7 +173,7 @@ export default function SettingsPage() {
 
       {/* เกี่ยวกับ */}
       <Card className="p-5 space-y-2">
-        <div className="font-semibold text-sm">ℹ️ {t('เกี่ยวกับแอป', 'About')}</div>
+        <div className="font-semibold text-sm flex items-center gap-2"><Info size={14} style={{ color: 'var(--acc2)' }} /> {t('เกี่ยวกับแอป', 'About')}</div>
         <div className="text-xs space-y-1" style={{ color: 'var(--text2)' }}>
           <p><b className="grad-text">AI Key Vault</b> v1.0.0 — {t('ศูนย์รวม API Key ของ AI ทุกค่าย + ปลั๊กอิน + MCP + แชท AI', 'All-in-one AI API key vault + plugins + MCP + chat')}</p>
           <p>{t('สร้างด้วย React + TypeScript + Capacitor · เข้ารหัส AES-GCM 256 · ข้อมูลเก็บในเครื่องคุณ 100%', 'Built with React + TypeScript + Capacitor · AES-GCM 256 encryption · 100% local-first')}</p>

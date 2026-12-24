@@ -2,16 +2,20 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type {
-  ApiKeyEntry, ChatMessage, CustomPluginDef, McpServerEntry,
-  PluginInstance, ProviderDef, Settings,
+  AgentDef, AgentRun, ApiKeyEntry, ChatMessage, Conversation, CustomPluginDef,
+  GeneratedImage, McpServerEntry, NoteItem, PluginInstance, ProviderDef, Settings,
 } from './types';
-import { PROVIDERS } from './providers';
+import { DEFAULT_GEN_PARAMS } from './types';
+import { PROVIDERS, KEYLESS_PROVIDER } from './providers';
+import { DEFAULT_AGENTS } from './agentsCatalog';
 import * as C from './crypto';
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
-export const providerById = (id: string, customProviders: ProviderDef[]): ProviderDef | undefined =>
-  PROVIDERS.find((p) => p.id === id) || customProviders.find((p) => p.id === id);
+export const providerById = (id: string, customProviders: ProviderDef[]): ProviderDef | undefined => {
+  if (id === KEYLESS_PROVIDER.id) return KEYLESS_PROVIDER;
+  return PROVIDERS.find((p) => p.id === id) || customProviders.find((p) => p.id === id);
+};
 
 interface VaultStore {
   keys: ApiKeyEntry[];
@@ -20,11 +24,18 @@ interface VaultStore {
   pluginInstances: PluginInstance[];
   mcpServers: McpServerEntry[];
   settings: Settings;
-  chat: ChatMessage[];
+  chat: ChatMessage[]; // legacy (เวอร์ชันก่อน) — เก็บไว้ไม่ให้ข้อมูลหาย
+  conversations: Conversation[];
+  activeConvId: string | null;
+  agents: AgentDef[];
+  runs: AgentRun[];
+  images: GeneratedImage[];
+  notes: NoteItem[];
   pin?: { hash: string; salt: string };
   locked: boolean;
   unlockedKeys: Record<string, string>; // id -> plaintext (อยู่ในหน่วยความจำเท่านั้น)
 
+  // keys
   addKey: (e: Omit<ApiKeyEntry, 'id' | 'createdAt'>) => Promise<string>;
   updateKey: (id: string, patch: Partial<ApiKeyEntry>, newPlain?: string) => Promise<void>;
   deleteKey: (id: string) => void;
@@ -46,6 +57,27 @@ interface VaultStore {
   deleteMcp: (id: string) => void;
 
   setSettings: (patch: Partial<Settings>) => void;
+
+  // conversations (แชทหลายบทสนทนา)
+  newConversation: (init?: Partial<Conversation>) => string;
+  updateConversation: (id: string, patch: Partial<Conversation>) => void;
+  deleteConversation: (id: string) => void;
+  pushConvMessage: (convId: string, msg: ChatMessage) => void;
+  updateConvMessage: (convId: string, msgId: string, patch: Partial<ChatMessage>) => void;
+
+  // agents
+  upsertAgent: (a: AgentDef) => void;
+  deleteAgent: (id: string) => void;
+  upsertRun: (r: AgentRun) => void;
+  clearRuns: () => void;
+
+  // images & notes
+  addImage: (img: GeneratedImage) => void;
+  deleteImage: (id: string) => void;
+  upsertNote: (n: Omit<NoteItem, 'id' | 'updatedAt'> & { id?: string }) => string;
+  deleteNote: (id: string) => void;
+
+  // legacy chat (คง type เดิมไว้)
   pushChat: (m: ChatMessage) => void;
   updateChat: (id: string, patch: Partial<ChatMessage>) => void;
   clearChat: () => void;
@@ -70,6 +102,12 @@ export const useVault = create<VaultStore>()(
       mcpServers: [],
       settings: { lang: 'th', theme: 'dark', accent: 'violet' },
       chat: [],
+      conversations: [],
+      activeConvId: null,
+      agents: DEFAULT_AGENTS,
+      runs: [],
+      images: [],
+      notes: [],
       pin: undefined,
       locked: false,
       unlockedKeys: {},
@@ -92,7 +130,7 @@ export const useVault = create<VaultStore>()(
       updateKey: async (id, patch, newPlain) => {
         const st = get();
         const sk = C.getSessionKey();
-        let extra: Partial<ApiKeyEntry> = { ...patch };
+        const extra: Partial<ApiKeyEntry> = { ...patch };
         const unlocked = { ...st.unlockedKeys };
         if (newPlain !== undefined) {
           if (st.pin && sk) {
@@ -173,8 +211,86 @@ export const useVault = create<VaultStore>()(
         set((s) => ({ mcpServers: s.mcpServers.map((m) => (m.id === id ? { ...m, ...patch } : m)) })),
       deleteMcp: (id) => set((s) => ({ mcpServers: s.mcpServers.filter((m) => m.id !== id) })),
 
-      // ---------- SETTINGS / CHAT ----------
+      // ---------- SETTINGS ----------
       setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
+
+      // ---------- CONVERSATIONS ----------
+      newConversation: (init) => {
+        const id = uid();
+        const now = Date.now();
+        const conv: Conversation = {
+          id,
+          title: init?.title ?? 'บทสนทนาใหม่',
+          messages: init?.messages ?? [],
+          keyId: init?.keyId ?? '',
+          model: init?.model ?? KEYLESS_PROVIDER.models[0],
+          systemPrompt: init?.systemPrompt ?? '',
+          params: init?.params ?? { ...DEFAULT_GEN_PARAMS },
+          createdAt: now,
+          updatedAt: now,
+        };
+        set((s) => ({ conversations: [conv, ...s.conversations], activeConvId: id }));
+        return id;
+      },
+      updateConversation: (id, patch) =>
+        set((s) => ({
+          conversations: s.conversations.map((c) => (c.id === id ? { ...c, ...patch, updatedAt: Date.now() } : c)),
+        })),
+      deleteConversation: (id) =>
+        set((s) => {
+          const rest = s.conversations.filter((c) => c.id !== id);
+          return {
+            conversations: rest,
+            activeConvId: s.activeConvId === id ? (rest[0]?.id ?? null) : s.activeConvId,
+          };
+        }),
+      pushConvMessage: (convId, msg) =>
+        set((s) => ({
+          conversations: s.conversations.map((c) =>
+            c.id === convId
+              ? { ...c, messages: [...c.messages, msg].slice(-100), updatedAt: Date.now() }
+              : c,
+          ),
+        })),
+      updateConvMessage: (convId, msgId, patch) =>
+        set((s) => ({
+          conversations: s.conversations.map((c) =>
+            c.id === convId
+              ? { ...c, messages: c.messages.map((m) => (m.id === msgId ? { ...m, ...patch } : m)) }
+              : c,
+          ),
+        })),
+
+      // ---------- AGENTS ----------
+      upsertAgent: (a) =>
+        set((s) => {
+          const exists = s.agents.some((x) => x.id === a.id);
+          return { agents: exists ? s.agents.map((x) => (x.id === a.id ? a : x)) : [...s.agents, a] };
+        }),
+      deleteAgent: (id) => set((s) => ({ agents: s.agents.filter((a) => a.id !== id) })),
+      upsertRun: (r) =>
+        set((s) => {
+          const exists = s.runs.some((x) => x.id === r.id);
+          const runs = exists ? s.runs.map((x) => (x.id === r.id ? r : x)) : [r, ...s.runs];
+          return { runs: runs.slice(0, 25) };
+        }),
+      clearRuns: () => set({ runs: [] }),
+
+      // ---------- IMAGES & NOTES ----------
+      addImage: (img) => set((s) => ({ images: [img, ...s.images].slice(0, 40) })),
+      deleteImage: (id) => set((s) => ({ images: s.images.filter((i) => i.id !== id) })),
+      upsertNote: (n) => {
+        const id = n.id ?? uid();
+        set((s) => {
+          const item: NoteItem = { id, title: n.title, content: n.content, updatedAt: Date.now() };
+          const exists = s.notes.some((x) => x.id === id);
+          return { notes: exists ? s.notes.map((x) => (x.id === id ? item : x)) : [item, ...s.notes] };
+        });
+        return id;
+      },
+      deleteNote: (id) => set((s) => ({ notes: s.notes.filter((n) => n.id !== id) })),
+
+      // ---------- LEGACY CHAT ----------
       pushChat: (m) => set((s) => ({ chat: [...s.chat, m].slice(-80) })),
       updateChat: (id, patch) =>
         set((s) => ({ chat: s.chat.map((c) => (c.id === id ? { ...c, ...patch } : c)) })),
@@ -239,13 +355,15 @@ export const useVault = create<VaultStore>()(
         const s = get();
         const data = {
           app: 'ai-key-vault',
-          version: 1,
+          version: 2,
           exportedAt: new Date().toISOString(),
           keys: s.keys.map((k) => ({ ...k, key: s.getKeyValue(k.id) })),
           customProviders: s.customProviders,
           customPlugins: s.customPlugins,
           pluginInstances: s.pluginInstances,
           mcpServers: s.mcpServers,
+          agents: s.agents,
+          notes: s.notes,
           settings: s.settings,
         };
         return JSON.stringify(data, null, 2);
@@ -302,7 +420,9 @@ export const useVault = create<VaultStore>()(
         C.setSessionKey(null);
         set({
           keys: [], customProviders: [], customPlugins: [], pluginInstances: [],
-          mcpServers: [], chat: [], pin: undefined, locked: false, unlockedKeys: {},
+          mcpServers: [], chat: [], conversations: [], activeConvId: null,
+          agents: DEFAULT_AGENTS, runs: [], images: [], notes: [],
+          pin: undefined, locked: false, unlockedKeys: {},
         });
       },
     }),
@@ -317,6 +437,12 @@ export const useVault = create<VaultStore>()(
         settings: s.settings,
         pin: s.pin,
         chat: s.chat.slice(-60),
+        conversations: s.conversations.slice(-40).map((c) => ({ ...c, messages: c.messages.slice(-60) })),
+        activeConvId: s.activeConvId,
+        agents: s.agents,
+        runs: s.runs.slice(0, 10).map((r) => ({ ...r, steps: r.steps.slice(-30), status: r.status === 'running' ? 'cancelled' : r.status })),
+        images: s.images.slice(0, 24),
+        notes: s.notes,
       }),
     },
   ),

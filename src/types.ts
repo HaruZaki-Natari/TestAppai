@@ -9,7 +9,7 @@ export interface ProviderDef {
   kind: ProviderKind;
   color: string;
   gradient: string;
-  emoji: string;
+  icon: string; // ชื่อไอคอน lucide ที่ใช้แทนอิโมจิ
   keyHint: string;
   keyPrefix?: string;
   baseUrl: string;
@@ -17,6 +17,7 @@ export interface ProviderDef {
   models: string[];
   editableBaseUrl?: boolean;
   local?: boolean;
+  keyless?: boolean; // ใช้ได้โดยไม่ต้องมี API key เช่น Pollinations
   custom?: boolean; // ผู้ใช้สร้างเอง
 }
 
@@ -49,8 +50,10 @@ export interface CustomAction {
 export interface CustomPluginDef {
   id: string;
   name: string;
-  emoji: string;
+  emoji?: string; // เลิกใช้แล้ว — เก็บไว้เพื่อ backward compat
+  icon?: string; // ชื่อไอคอน lucide
   color: string;
+  category?: string;
   description?: string;
   baseUrl: string;
   authType: 'none' | 'bearer' | 'header';
@@ -58,14 +61,15 @@ export interface CustomPluginDef {
   headers?: { key: string; value: string }[];
   actions: CustomAction[];
   docsUrl?: string;
-  builtin?: boolean;
+  featured?: boolean;
+  needsOAuthNote?: boolean;
 }
 
 export interface PluginInstance {
   id: string;
   defId: string;
-  name?: string; // ชื่อที่ผู้ใช้ตั้งเอง
-  config: Record<string, string>; // เช่น token
+  name?: string;
+  config: Record<string, string>;
   enabled: boolean;
   addedAt: number;
 }
@@ -97,6 +101,95 @@ export interface ChatMessage {
   providerName?: string;
   ts: number;
   error?: boolean;
+  groundings?: { title: string; uri: string }[]; // แหล่งอ้างอิงจาก Google Search grounding
+}
+
+// ===== พารามิเตอร์แบบ AI Studio =====
+export type ThinkingLevel = 'default' | 'low' | 'medium' | 'high';
+export type SafetyPreset = 'default' | 'relaxed' | 'strict';
+
+export interface GenParams {
+  temperature: number;
+  topP: number;
+  maxTokens: number;
+  stop: string[];
+  jsonMode: boolean; // structured outputs (JSON)
+  thinking: ThinkingLevel;
+  groundSearch: boolean; // Grounding with Google Search (Gemini)
+  safety: SafetyPreset;
+}
+
+export const DEFAULT_GEN_PARAMS: GenParams = {
+  temperature: 0.7,
+  topP: 1,
+  maxTokens: 8192,
+  stop: [],
+  jsonMode: false,
+  thinking: 'default',
+  groundSearch: false,
+  safety: 'default',
+};
+
+export interface Conversation {
+  id: string;
+  title: string;
+  messages: ChatMessage[];
+  keyId: string; // '' = ใช้ผู้ให้บริการแบบไม่ต้องใช้คีย์ (Pollinations)
+  model: string;
+  systemPrompt: string;
+  params: GenParams;
+  createdAt: number;
+  updatedAt: number;
+}
+
+// ===== ระบบ Agent =====
+export type PermissionMode = 'ask' | 'auto' | 'custom';
+
+export interface AgentDef {
+  id: string;
+  name: string;
+  description: string;
+  avatar: string; // path รูปภาพ เช่น ./img/agent-code.png
+  color: string;
+  systemPrompt: string;
+  tools: string[]; // ชื่อเครื่องมือที่เปิดใช้
+  permission: PermissionMode;
+  allowedTools: string[]; // ใช้เมื่อ permission = custom
+  builtIn?: boolean;
+}
+
+export interface AgentStep {
+  id: string;
+  kind: 'thought' | 'tool' | 'obs' | 'answer' | 'error' | 'info';
+  text: string;
+  toolName?: string;
+  ts: number;
+}
+
+export interface AgentRun {
+  id: string;
+  agentId: string;
+  agentName: string;
+  input: string;
+  steps: AgentStep[];
+  status: 'running' | 'done' | 'error' | 'cancelled';
+  startedAt: number;
+}
+
+// ===== อื่น ๆ =====
+export interface GeneratedImage {
+  id: string;
+  prompt: string;
+  url: string;
+  createdAt: number;
+  seed: number;
+}
+
+export interface NoteItem {
+  id: string;
+  title: string;
+  content: string;
+  updatedAt: number;
 }
 
 export interface ToastMsg {

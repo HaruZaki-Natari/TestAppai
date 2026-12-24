@@ -13,6 +13,7 @@ import {
   Badge, Btn, Card, ConfirmBtn, CopyBtn, EmptyState, Field, Input, Modal,
   SectionTitle, Select, Spinner, TextArea, downloadFile, useToast,
 } from '../components/ui';
+import { Glyph } from '../components/icons';
 
 export default function McpPage() {
   const t = useT();
@@ -65,14 +66,13 @@ export default function McpPage() {
           </div>
         }
       >
-        🕸️ {t('MCP Servers', 'MCP Servers')} <span style={{ color: 'var(--text2)' }}>({servers.length})</span>
+        <span className="flex items-center gap-2"><Network size={17} /> {t('MCP Servers', 'MCP Servers')}</span> <span style={{ color: 'var(--text2)' }}>({servers.length})</span>
       </SectionTitle>
 
       {/* รายการ server */}
       {servers.length === 0 ? (
         <Card>
           <EmptyState
-            emoji="🕸️"
             title={t('ยังไม่มี MCP Server', 'No MCP servers yet')}
             desc={t('เพิ่มเซิร์ฟเวอร์ MCP เพื่อต่อเครื่องมือและข้อมูลภายนอกให้ AI ของคุณ — เริ่มจาก DeepWiki ที่ใช้ได้ฟรีทันที', 'Add MCP servers to give your AI external tools & data — start with DeepWiki, free and keyless')}
             action={<Btn onClick={() => quickAdd(MCP_TEMPLATES[0])}><Zap size={15} /> {t('ลองต่อ DeepWiki เลย', 'Try DeepWiki now')}</Btn>}
@@ -131,7 +131,7 @@ export default function McpPage() {
             return (
               <Card key={tpl.name} className="p-4 flex flex-col gap-2">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl glass flex items-center justify-center text-xl shrink-0">{tpl.emoji}</div>
+                  <Glyph name="network" size={40} />
                   <div className="min-w-0">
                     <div className="text-sm font-semibold truncate">{tpl.name}</div>
                     <div className="text-[10px] font-mono truncate" style={{ color: 'var(--text2)' }}>{tpl.url || t('กำหนดเอง', 'Custom')}</div>
@@ -160,7 +160,7 @@ export default function McpPage() {
 
       {/* คำแนะนำ */}
       <Card className="p-4 text-xs space-y-1.5">
-        <div className="font-semibold text-sm mb-1">💡 {t('เกี่ยวกับ MCP ในแอปนี้', 'About MCP in this app')}</div>
+        <div className="font-semibold text-sm mb-1 flex items-center gap-1.5"><Zap size={13} style={{ color: 'var(--acc2)' }} /> {t('เกี่ยวกับ MCP ในแอปนี้', 'About MCP in this app')}</div>
         <p style={{ color: 'var(--text2)' }}>
           {t(
             'แอปนี้เชื่อมต่อ MCP ผ่าน Streamable HTTP / SSE โดยตรงจากเครื่องของคุณ — บางเซิร์ฟเวอร์อาจไม่อนุญาตให้เรียกจาก browser (CORS) ปุ่ม "ส่งออก config" จะสร้างไฟล์ mcpServers มาตรฐานสำหรับ Claude Desktop, Cursor, VS Code ฯลฯ ให้คุณนำไปใช้ต่อได้ทันที',
@@ -187,7 +187,7 @@ export default function McpPage() {
           <div className="space-y-2">
             {toolsView.tools.map((tool) => (
               <div key={tool.name} className="glass rounded-xl p-3">
-                <div className="text-xs font-semibold font-mono">🔧 {tool.name}</div>
+                <div className="text-xs font-semibold font-mono flex items-center gap-1.5"><Wrench size={11} /> {tool.name}</div>
                 {tool.description && <div className="text-[11px] mt-0.5" style={{ color: 'var(--text2)' }}>{tool.description}</div>}
               </div>
             ))}

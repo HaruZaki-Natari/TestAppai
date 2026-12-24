@@ -12,8 +12,9 @@ import { testProviderKey } from '../api';
 import { decryptWithPassword } from '../crypto';
 import {
   Badge, Btn, Card, ConfirmBtn, CopyBtn, EmptyState, Field, Input, Modal,
-  ProviderIcon, SectionTitle, Spinner, TextArea, downloadFile, maskKey, useToast,
+  SectionTitle, Spinner, TextArea, downloadFile, maskKey, useToast,
 } from '../components/ui';
+import { ProviderMark, Glyph } from '../components/icons';
 
 export default function KeysPage() {
   const t = useT();
@@ -107,7 +108,7 @@ export default function KeysPage() {
           </div>
         }
       >
-        🔑 {t('คลัง API Keys', 'API Key Vault')} <span style={{ color: 'var(--text2)' }}>({keys.length})</span>
+        <span className="flex items-center gap-2"><KeyRound size={17} /> {t('คลัง API Keys', 'API Key Vault')}</span> <span style={{ color: 'var(--text2)' }}>({keys.length})</span>
       </SectionTitle>
 
       <input ref={fileRef} type="file" accept=".json,.aivault,application/json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) onImportFile(f); e.target.value = ''; }} />
@@ -143,7 +144,6 @@ export default function KeysPage() {
       {filtered.length === 0 ? (
         <Card>
           <EmptyState
-            emoji="🗝️"
             title={keys.length === 0 ? t('ยังไม่มี API Key ในคลัง', 'No API keys yet') : t('ไม่พบคีย์ที่ค้นหา', 'No matching keys')}
             desc={t('เพิ่มคีย์แรกของคุณ — รองรับ OpenAI, Claude, Gemini, Groq, DeepSeek และอื่น ๆ อีกมาก', 'Add your first key — OpenAI, Claude, Gemini, Groq, DeepSeek and many more supported')}
             action={<Btn onClick={() => setAddOpen(true)}><Plus size={15} /> {t('เพิ่ม API Key แรก', 'Add first key')}</Btn>}
@@ -189,8 +189,6 @@ function KeyCard({ entry, onEdit }: { entry: ApiKeyEntry; onEdit: () => void }) 
   const [testing, setTesting] = useState(false);
 
   const provider = providerById(entry.providerId, customProviders);
-  const gradient = provider?.gradient ?? 'linear-gradient(135deg,#64748b,#334155)';
-  const emoji = provider?.emoji ?? '🔧';
 
   const doTest = async () => {
     if (!provider) return;
@@ -204,7 +202,7 @@ function KeyCard({ entry, onEdit }: { entry: ApiKeyEntry; onEdit: () => void }) 
   return (
     <Card className="p-4 h-full flex flex-col gap-3">
       <div className="flex items-start gap-3">
-        <ProviderIcon emoji={emoji} gradient={gradient} />
+        {provider ? <ProviderMark provider={provider} /> : <Glyph name="wrench" size={44} />}
         <div className="min-w-0 flex-1">
           <div className="font-semibold text-sm truncate">{entry.label}</div>
           <div className="text-xs" style={{ color: 'var(--text2)' }}>{provider?.name ?? entry.providerId}</div>
@@ -280,17 +278,17 @@ function AddKeyModal({ open, onClose, onCreateProvider }: { open: boolean; onClo
       models: models.trim() ? models.split(',').map((s) => s.trim()).filter(Boolean) : undefined,
       note: note.trim() || undefined,
     });
-    toast(t('บันทึกคีย์แล้ว 🎉', 'Key saved 🎉'));
+    toast(t('บันทึกคีย์แล้ว', 'Key saved'));
     close();
   };
 
   return (
-    <Modal open={open} onClose={close} title={sel ? `${sel.emoji} ${sel.name}` : t('เลือกผู้ให้บริการ AI', 'Choose AI provider')} wide={!sel}>
+    <Modal open={open} onClose={close} title={sel ? sel.name : t('เลือกผู้ให้บริการ AI', 'Choose AI provider')} wide={!sel}>
       {!sel ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
           {allProviders.map((p) => (
             <button key={p.id} onClick={() => { setSel(p); setLabel(p.name); setBaseUrl(p.baseUrl); }} className="glass rounded-2xl p-3.5 flex items-center gap-3 text-left hover:border-[var(--acc1)] transition active:scale-[0.98]">
-              <ProviderIcon emoji={p.emoji} gradient={p.gradient} size={38} />
+              <ProviderMark provider={p} size={38} />
               <div className="min-w-0">
                 <div className="text-xs font-semibold truncate">{p.name}</div>
                 <div className="text-[10px] truncate" style={{ color: 'var(--text2)' }}>{p.vendor}</div>
@@ -421,16 +419,16 @@ function CustomProviderModal({ open, onClose, onCreated }: { open: boolean; onCl
   const toast = useToast();
   const addCustomProvider = useVault((s) => s.addCustomProvider);
   const [name, setName] = useState('');
-  const [emoji, setEmoji] = useState('🔧');
+  const [icon, setIcon] = useState('wrench');
   const [baseUrl, setBaseUrl] = useState('');
   const [models, setModels] = useState('');
-  const EMOJIS = ['🔧', '🤖', '🧠', '💎', '🚀', '🌟', '🐣', '🛸'];
+  const ICONS = ['wrench', 'atom', 'bolt', 'globe', 'box', 'rocket', 'smile', 'sparkle'];
 
   const save = () => {
     if (!name.trim() || !baseUrl.trim()) { toast(t('กรุณากรอกชื่อและ Base URL', 'Name and Base URL required'), 'error'); return; }
     addCustomProvider({
       name: name.trim(), vendor: 'Custom', kind: 'openai',
-      color: '#22d3ee', gradient: 'linear-gradient(135deg,#06b6d4,#8b5cf6)', emoji,
+      color: '#22d3ee', gradient: 'linear-gradient(135deg,#06b6d4,#8b5cf6)', icon,
       keyHint: t('API Key ของผู้ให้บริการนี้', 'API key for this provider'),
       baseUrl: baseUrl.trim(), editableBaseUrl: true,
       models: models.split(',').map((s) => s.trim()).filter(Boolean),
@@ -447,8 +445,10 @@ function CustomProviderModal({ open, onClose, onCreated }: { open: boolean; onCl
         <Field label={t('ชื่อผู้ให้บริการ', 'Provider name')}><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="My LLM Server" /></Field>
         <Field label={t('ไอคอน', 'Icon')}>
           <div className="flex gap-2 flex-wrap">
-            {EMOJIS.map((e) => (
-              <button key={e} onClick={() => setEmoji(e)} className={`w-10 h-10 rounded-xl text-lg transition ${emoji === e ? 'btn-grad' : 'glass'}`}>{e}</button>
+            {ICONS.map((ic) => (
+              <button key={ic} onClick={() => setIcon(ic)} className={`rounded-xl transition p-0.5 ${icon === ic ? 'ring-2 ring-[var(--acc1)]' : 'opacity-60 hover:opacity-100'}`}>
+                <Glyph name={ic} size={34} />
+              </button>
             ))}
           </div>
         </Field>
