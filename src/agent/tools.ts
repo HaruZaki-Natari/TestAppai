@@ -7,6 +7,7 @@ import * as api from '../api';
 
 export interface AgentCtx {
   githubToken?: string;
+  githubBranch?: string; // branch เป้าหมายที่ผู้ใช้เลือกไว้ในแชท
   mcpServers: McpServerEntry[];
   notes: NoteItem[];
   upsertNote: (title: string, content: string) => void;
@@ -103,12 +104,15 @@ const EXECUTORS: Record<string, (args: Record<string, any>, ctx: AgentCtx) => Pr
     if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
     const r = await api.ghCreateRepo(ctx.githubToken, {
       name: String(args.name), description: args.description ? String(args.description) : undefined, private: !!args.private,
+      auto_init: args.auto_init === undefined ? true : !!args.auto_init,
+      gitignore_template: args.gitignore_template ? String(args.gitignore_template) : undefined,
+      license_template: args.license_template ? String(args.license_template) : undefined,
     });
     return `สร้าง repo สำเร็จ: ${r.html_url}`;
   },
   github_write_file: async (args, ctx) => {
     if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
-    const r = await api.ghWriteFile(ctx.githubToken, String(args.owner), String(args.repo), String(args.path), String(args.content), args.message ? String(args.message) : undefined);
+    const r = await api.ghWriteFile(ctx.githubToken, String(args.owner), String(args.repo), String(args.path), String(args.content), args.message ? String(args.message) : undefined, args.branch ? String(args.branch) : ctx.githubBranch);
     return `commit สำเร็จ: ${r.content?.html_url ?? args.path}`;
   },
   github_create_issue: async (args, ctx) => {

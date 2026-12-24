@@ -192,6 +192,7 @@ export interface Conversation {
   agentMode?: boolean; // true = แชทนี้รันผ่าน Agent Loop (function calling)
   agentDefId?: string; // เลือกเอเจนต์จากโปรไฟล์ (ว่าง = ฮารุเอเจนต์หลัก)
   agentSpeed?: 'ask' | 'auto'; // โหมดรัน: ถามก่อน / รันอัตโนมัติ
+  githubRepo?: { owner: string; repo: string; branch: string }; // repo เป้าหมายของแชทนี้ (เลือกแบบ Arena)
   pinned?: boolean; // ปักหมุดไว้บนสุดของลิ้นชัก
   disabledConnections?: string[]; // การเชื่อมต่อที่ปิดในแชทนี้ เช่น 'mcp:<id>', 'plugin:<id>', 'github'
   createdAt: number;

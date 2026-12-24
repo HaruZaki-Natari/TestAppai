@@ -2,7 +2,7 @@
 
 <img src="assets/splash.png" alt="Haru AI banner" width="100%" />
 
-# 🐰 Haru AI v4.7
+# 🐰 Haru AI v4.8
 
 **ผู้ช่วย AI ส่วนตัวครบวงจรบนมือถือ — แชท AI · ทีม AI หลายโมเดลคุยกันเอง · เอเจนต์ · คลังคีย์ · ปลั๊กอิน · MCP · สตูดิโอภาพ · GitHub Studio**
 *All-in-one personal AI assistant for Android — AI chat · multi-model AI teams · agents · key vault · plugins · MCP · image studio · GitHub studio*
@@ -24,6 +24,9 @@
 - **หลายบทสนทนาไม่จำกัด** — จัดการได้ครบในลิ้นชัก: **กดค้างหรือปุ่ม 3 จุด** → เปลี่ยนชื่อ / ปักหมุดไว้บนสุด / เลือกหลายอันแล้วลบรวด / ส่งออกเป็นไฟล์ Markdown / ลบ (มีระบบยืนยันกันพลาด) พร้อม**ช่องค้นหาบทสนทนา** (ค้นจากชื่อและเนื้อหา) และแสดงวันที่/จำนวนข้อความใต้ชื่อ
 - **เลือกโมเดลง่าย ๆ** — ปุ่ม **Model ▾** ข้างล่างช่องพิมพ์ รวมทุกคีย์ที่ใส่ไว้ทั้งหมด + โหมดฟรีไม่ใช้คีย์ (Pollinations) พร้อมปุ่มดึงรายชื่อโมเดลอัตโนมัติและแคชไว้ในเครื่อง
 - **เมนูแนบไฟล์แบบ bottom sheet** — ถ่ายรูปจากกล้อง / รูปภาพ (ย่อรูปใหญ่อัตโนมัติก่อนส่ง ประหยัดเน็ต) / เอกสาร-ไฟล์ข้อความ (txt, md, โค้ด, PDF สำหรับ Gemini) / ไฟล์อะไรก็ได้
+- **เลือก GitHub Repo + Branch ในหน้าแชทแบบ Arena** — พอเชื่อมต่อ GitHub แล้วจะมีชิปให้แตะเลือก repo ที่มีอยู่ (ค้นหาได้) และเลือก branch ก่อนสั่งงานเอเจนต์ — เอเจนต์จะรู้ทันทีว่าต้องทำกับ repo/branch ไหน ง่ายและเร็วกว่าเดิมมาก
+- **สร้าง Repository ใหม่ได้แบบเว็บ GitHub จริง** — ชื่อ, คำอธิบาย, Public/Private, เพิ่ม README, เลือก .gitignore template และ License (MIT/Apache/GPL/BSD) ได้ทั้งจากหน้าแชทและ GitHub Studio พร้อมช่องค้นหา repo ในหน้าจัดการ
+- **ลื่นขึ้น เสถียรขึ้น ทั้งแอป** — เลื่อนจอแชทเฉพาะเมื่ออยู่ท้ายจริง ๆ (ไม่กระตุกระหว่าง AI กำลังพิมพ์), ลดภาระเอฟเฟกต์พื้นหลัง, แถบเลื่อนบางเฉียบ, แตะแล้วไม่ค้างสถานะ hover บนจอสัมผัส, เงาการ์ดละมุนขึ้น — สะอาดพรีเมียมโดยไม่รื้อของเดิม
 - **ต่อ AI ได้ทุกเจ้าไม่ติด CORS อีกต่อไป** — ในแอป Android ใช้ native HTTP ยิงตรงจากเครื่อง (Fetch ไม่ผ่านค่อยสลับให้อัตโนมัติ) → TokenRouter และเว็บอื่น ๆ ที่เคยเทสไม่ผ่าน ตอนนี้ผ่านฉลุยทั้งทดสอบคีย์และแชท
 - **เพิ่มผู้ให้บริการเอง (Custom provider) แบบแอปชั้นนำ** — ตั้งชื่อ, เลือกชนิด API (OpenAI chat completions / Anthropic Messages / Gemini), Base URL, API key (ไม่บังคับ), Headers พิเศษรายบรรทัด, ปุ่มทดสอบการเชื่อมต่อจริง, ดึงรายชื่อโมเดลจากเซิร์ฟเวอร์, เพด context window — ครบจบในหน้าเดียว
 - **อัปเดตติดตั้งทับได้ตลอด** — ตรึงลายเซ็น APK ถาวร + มีไฟล์ลายเซ็นสำรอง (HaruAI-alt.apk) ให้ลงทับ v4.6 ได้ทุกเครื่อง ข้อมูลไม่หายอีก
@@ -109,6 +112,9 @@
 - **Long messages/code auto-collapse into a "Text" chip** — tap to expand, keeping chats fast and lag-free
 - **tok/s speed readout** on every answer, cute "Haru is thinking..." dots, retry button when the network drops mid-answer, automatic trimming of old context in long chats
 - **Full run settings**: system instructions, temperature, top-p, max tokens, stop sequences, structured JSON output, thinking level, **Google Search grounding with clickable sources**, safety presets, auto text-to-speech
+- **Arena-style GitHub repo & branch picker in chat** — once GitHub is connected, tap the chips above the composer to search your repos and pick a branch; the agent instantly knows where to work
+- **Real GitHub-style repository creation** — name, description, Public/Private, README init, .gitignore templates and licenses (MIT/Apache/GPL/BSD) from both the chat screen and GitHub Studio, plus repo search in the manage tab
+- **Smoother & more stable app-wide** — chat only auto-scrolls when you are at the bottom (no jitter while streaming), lighter background effects, slim scrollbars, no sticky hover on touch devices, softer premium card shadows — cleaner without breaking anything
 - **No more CORS walls** — the Android app now falls back to native HTTP automatically when the WebView fetch is blocked, so TokenRouter and strict servers just work (key test + chat)
 - **Full Custom provider builder** — name, API type (OpenAI chat completions / Anthropic Messages / Gemini), base URL, optional API key, per-line extra headers, real connection test, server model-list fetch, context-window field — all in one screen
 - **Install-over updates fixed** — APK signing pinned permanently plus an alternate-signed HaruAI-alt.apk so v4.6 installs update in place with data preserved

@@ -7,9 +7,9 @@ import { motion } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
-  AlertCircle, BookOpen, Bot, Brain, Camera, Check, ChevronDown, CircleStop, Columns2, Copy,
-  Crown, Download, ExternalLink, Eye, FileJson, FileText, FolderOpen, Globe, Hash, Image as ImageIcon,
-  Info, Layers, MessageSquarePlus, MessageSquareText, Mic, Paperclip, Pencil, Plug, RefreshCw, Settings2,
+  AlertCircle, BookOpen, Bot, Brain, Camera, Check, ChevronDown, ChevronLeft, CircleStop, Columns2, Copy,
+  Crown, Download, ExternalLink, Eye, FileJson, FileText, FolderOpen, GitBranch, Globe, Hash, Image as ImageIcon,
+  Info, Layers, MessageSquarePlus, MessageSquareText, Mic, Paperclip, Pencil, Plug, RefreshCw, Search, Settings2,
   Share2, SlidersHorizontal, Sparkles, Type, Volume2, VolumeX, Wrench, X, Zap,
 } from 'lucide-react';
 import { Highlight, themes } from 'prism-react-renderer';
@@ -18,7 +18,8 @@ import { DEFAULT_GEN_PARAMS } from '../types';
 import { useVault, providerById, uid } from '../store';
 import { useT } from '../i18n';
 import { KEYLESS_PROVIDER } from '../providers';
-import { chatStream, fetchKeylessModels, pollinationsImageUrl, testProviderKey, type Grounding } from '../api';
+import { chatStream, fetchKeylessModels, ghBranches, ghRepos, pollinationsImageUrl, testProviderKey, type Grounding } from '../api';
+import CreateRepoModal from '../components/CreateRepoModal';
 import { runGeminiAgentLoop } from '../agent/geminiAgent';
 import { AGENT_TOOLS, executeToolByName, type AgentCtx } from '../agent/tools';
 import { hapticOk, hapticTap, listenOnce, shareAsImage, speakText, speechInputSupported, stopSpeak } from '../haruFeatures';
@@ -85,6 +86,14 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
   const [attachSheetOpen, setAttachSheetOpen] = useState(false);
   const [lastFailedText, setLastFailedText] = useState('');
   const [editTarget, setEditTarget] = useState<string | null>(null); // กำลังแก้ไขข้อความเก่า (แทนที่แล้วตอบใหม่)
+  const [repoSheetOpen, setRepoSheetOpen] = useState(false);
+  const [repoStep, setRepoStep] = useState<'repo' | 'branch'>('repo');
+  const [ghRepoList, setGhRepoList] = useState<{ full_name: string; name: string; owner: { login: string }; private: boolean; stargazers_count: number; default_branch: string; description?: string }[] | null>(null);
+  const [ghRepoSearch, setGhRepoSearch] = useState('');
+  const [ghBranchList, setGhBranchList] = useState<string[] | null>(null);
+  const [ghBusy, setGhBusy] = useState(false);
+  const [pendingRepo, setPendingRepo] = useState<{ owner: string; repo: string; branch: string } | null>(null);
+  const [createRepoOpen, setCreateRepoOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const camRef = useRef<HTMLInputElement>(null);
   const docRef = useRef<HTMLInputElement>(null);
@@ -114,7 +123,13 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
   }, [provider, selectedKey, extraModels]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = bottomRef.current;
+    if (!el) return;
+    const scroller = el.parentElement; // กล่องแชทที่เลื่อนได้
+    if (!scroller) return;
+    const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 260;
+    if (nearBottom) el.scrollIntoView({ behavior: busy ? 'auto' : 'smooth' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conv?.messages.length, conv?.messages[conv.messages.length - 1]?.content, conv?.messages[conv.messages.length - 1]?.agentTrace?.length]);
 
   // เปิดแอปปุ๊บ โฟกัสช่องพิมพ์ให้เลย พิมพ์ได้ทันที
@@ -502,6 +517,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     const trace: AgentTraceLine[] = [];
     const agentCtx: AgentCtx = {
       githubToken: disabled.includes('github') ? undefined : st.pluginInstances.find((i) => i.defId === 'github')?.config.token || undefined,
+      githubBranch: conv.githubRepo?.branch,
       mcpServers: disabled.includes('mcp') ? [] : st.mcpServers.filter((m) => m.enabled !== false),
       notes: st.notes,
       upsertNote: (title, content) => st.upsertNote({ title, content }),
@@ -510,7 +526,10 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
       (conv.systemPrompt.trim() ? conv.systemPrompt.trim() + '\n\n' : '') +
       (st.memories.length ? 'สิ่งที่ผู้ใช้ต้องการให้จำไว้:\n' + st.memories.map((m) => '- ' + m.text).join('\n') + '\n\n' : '') +
       (def ? def.systemPrompt : 'You are a helpful hands-on agent with tools (function calling). Use tools whenever they help.') +
-      ' Answer in the user language (Thai if the user writes Thai) with neat, well-structured Markdown: short headings, bullet lists, and fenced code blocks. Be proactive and hands-on: inspect with your tools, verify every result, then finish with a clear summary of exactly what you did. Never claim you cannot do something that your tools can do.';
+      ' Answer in the user language (Thai if the user writes Thai) with neat, well-structured Markdown: short headings, bullet lists, and fenced code blocks. Be proactive and hands-on: inspect with your tools, verify every result, then finish with a clear summary of exactly what you did. Never claim you cannot do something that your tools can do.' +
+      (conv.githubRepo && !disabled.includes('github')
+        ? `\\nGitHub repo เป้าหมายของแชทนี้ (ผู้ใช้เลือกไว้): ${conv.githubRepo.owner}/${conv.githubRepo.repo} branch ${conv.githubRepo.branch} — ใช้ repo/branch นี้เป็นหลักเสมอเมื่อทำสิ่งใดกับ GitHub`
+        : '');
 
     // ----- ไม่มีคีย์ Gemini → ใช้โหมดสั่งเครื่องมือแบบข้อความกับผู้ให้บริการปัจจุบัน (ทุกเจ้าใช้ MCP/ปลั๊กอินได้) -----
     if (!gkey) {
@@ -682,6 +701,48 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
   };
   const agentSpeed: 'ask' | 'auto' = conv.agentSpeed ?? (selectedAgentDef?.permission === 'auto' ? 'auto' : 'ask');
 
+  // ----- GitHub repo/branch picker ประจำแชท (แบบ Arena) -----
+  const ghToken = pluginInstances.find((i) => i.defId === 'github')?.config.token || '';
+  const ghEnabled = !!ghToken && !disabledConns.includes('github');
+  const openRepoSheet = (step: 'repo' | 'branch') => {
+    setRepoStep(step);
+    setGhRepoSearch('');
+    setRepoSheetOpen(true);
+    if (step === 'branch' && conv.githubRepo) {
+      setPendingRepo(conv.githubRepo);
+      setGhBranchList(null);
+      setGhBusy(true);
+      ghBranches(ghToken, conv.githubRepo.owner, conv.githubRepo.repo)
+        .then((b: { name: string }[]) => setGhBranchList(b.map((x) => x.name)))
+        .catch((e) => toast((e as Error).message, 'error'))
+        .finally(() => setGhBusy(false));
+    } else if (!ghRepoList) {
+      setGhBusy(true);
+      ghRepos(ghToken)
+        .then((r: never[]) => setGhRepoList(r))
+        .catch((e) => toast((e as Error).message, 'error'))
+        .finally(() => setGhBusy(false));
+    }
+  };
+  const pickRepo = (r: { owner: { login: string }; name: string; default_branch: string }) => {
+    const target = { owner: r.owner.login, repo: r.name, branch: r.default_branch || 'main' };
+    setPendingRepo(target);
+    setRepoStep('branch');
+    setGhBranchList(null);
+    setGhBusy(true);
+    ghBranches(ghToken, target.owner, target.repo)
+      .then((b: { name: string }[]) => setGhBranchList(b.map((x) => x.name)))
+      .catch(() => setGhBranchList([target.branch]))
+      .finally(() => setGhBusy(false));
+  };
+  const pickBranch = (b: string) => {
+    if (!pendingRepo) return;
+    updateConversation(conv.id, { githubRepo: { ...pendingRepo, branch: b } });
+    hapticOk();
+    toast(t(`เลือก ${pendingRepo.owner}/${pendingRepo.repo} · ${b} แล้ว — เอเจนต์จะทำงานกับ repo นี้`, `Selected ${pendingRepo.owner}/${pendingRepo.repo} · ${b} — the agent will work on this repo`));
+    setRepoSheetOpen(false);
+  };
+
   const HARU_MAIN = {
     id: '', name: t('ฮารุ เอเจนต์หลัก', 'Haru main agent'),
     description: t('เก่งทุกอย่าง — ใช้ได้ทุกเครื่องมือในแอป', 'Does everything — every tool in the app'),
@@ -851,6 +912,24 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
           </div>
         )}
 
+        {/* ชิป GitHub repo/branch ประจำแชท (แบบ Arena) — แสดงเมื่อต่อ GitHub แล้วอยู่ในโหมดเอเจนต์ */}
+        {conv.agentMode && ghEnabled && (
+          <div className="flex items-center justify-center gap-1.5 flex-wrap">
+            <button onClick={() => openRepoSheet('repo')} className="glass rounded-full px-3 py-1.5 text-[11px] font-medium flex items-center gap-1.5 hover:border-[var(--acc1)] transition max-w-56">
+              <GitBranch size={12} style={{ color: 'var(--acc2)' }} className="shrink-0" />
+              <span className="truncate font-mono">{conv.githubRepo ? `${conv.githubRepo.owner}/${conv.githubRepo.repo}` : t('เลือก Repo', 'Pick a repo')}</span>
+              <ChevronDown size={11} className="shrink-0" style={{ color: 'var(--text2)' }} />
+            </button>
+            {conv.githubRepo && (
+              <button onClick={() => openRepoSheet('branch')} className="glass rounded-full px-3 py-1.5 text-[11px] font-mono flex items-center gap-1.5 hover:border-[var(--acc1)] transition max-w-40">
+                <GitBranch size={11} style={{ color: 'var(--ok)' }} className="shrink-0" />
+                <span className="truncate">{conv.githubRepo.branch}</span>
+                <ChevronDown size={11} className="shrink-0" style={{ color: 'var(--text2)' }} />
+              </button>
+            )}
+          </div>
+        )}
+
         {/* ตั้งค่า Compare B */}
         {compareOn && !conv.agentMode && (
           <div className="glass rounded-2xl p-3 flex flex-wrap items-end gap-2 text-xs">
@@ -943,6 +1022,100 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
           </div>
         </div>
       </div>
+
+      {/* ===== Bottom sheet: เลือก GitHub Repo / Branch (แบบ Arena) ===== */}
+      {repoSheetOpen && (
+        <>
+          <div className="sheet-overlay" onClick={() => setRepoSheetOpen(false)} />
+          <motion.div initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="sheet-panel max-w-md mx-auto">
+            <div className="sheet-grab" />
+            {repoStep === 'repo' ? (
+              <>
+                <div className="font-bold text-base mb-2 px-1 flex items-center gap-2"><GitBranch size={16} style={{ color: 'var(--acc2)' }} /> {t('เลือก Repository', 'Choose a repository')}</div>
+                <div className="relative mb-2">
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text2)' }} />
+                  <input
+                    value={ghRepoSearch}
+                    onChange={(e) => setGhRepoSearch(e.target.value)}
+                    placeholder={t('ค้นหา repository...', 'Search repositories...')}
+                    className="w-full rounded-xl pl-9 pr-3 py-2.5 text-xs"
+                    style={{ background: 'var(--card)', border: '1px solid var(--border)', color: 'var(--text)', outline: 'none' }}
+                  />
+                </div>
+                <div className="space-y-1 max-h-72 overflow-y-auto mb-2">
+                  {ghBusy && !ghRepoList ? (
+                    <div className="py-6 flex justify-center"><Spinner size={18} /></div>
+                  ) : (
+                    (ghRepoList ?? [])
+                      .filter((r) => r.full_name.toLowerCase().includes(ghRepoSearch.toLowerCase()))
+                      .slice(0, 40)
+                      .map((r) => {
+                        const active = conv.githubRepo?.owner === r.owner.login && conv.githubRepo?.repo === r.name;
+                        return (
+                          <button key={r.full_name} onClick={() => pickRepo(r)} className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left transition hover:bg-white/5" style={active ? { background: 'color-mix(in srgb, var(--acc1) 12%, transparent)' } : undefined}>
+                            <GitBranch size={13} style={{ color: 'var(--acc2)' }} className="shrink-0" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-xs font-semibold truncate font-mono">{r.full_name}</span>
+                              <span className="block text-[10px] truncate" style={{ color: 'var(--text2)' }}>
+                                {r.private ? 'private' : 'public'} · {r.default_branch}{r.description ? ` · ${r.description}` : ''}
+                              </span>
+                            </span>
+                            {active && <Check size={14} style={{ color: 'var(--ok)' }} className="shrink-0" />}
+                          </button>
+                        );
+                      })
+                  )}
+                  {ghRepoList && ghRepoList.length === 0 && !ghBusy && (
+                    <div className="py-4 text-center text-xs" style={{ color: 'var(--text2)' }}>{t('ยังไม่มี repo ในบัญชีนี้', 'No repositories in this account yet')}</div>
+                  )}
+                </div>
+                <button
+                  onClick={() => { setRepoSheetOpen(false); setCreateRepoOpen(true); }}
+                  className="w-full glass rounded-xl py-2.5 text-xs font-medium flex items-center justify-center gap-1.5 hover:border-[var(--acc1)] transition"
+                  style={{ color: 'var(--acc2)' }}
+                >
+                  {t('+ สร้าง Repository ใหม่ (ตั้งค่าได้แบบ GitHub)', '+ Create new repository (full GitHub options)')}
+                </button>
+              </>
+            ) : (
+              <>
+                <button onClick={() => setRepoStep('repo')} className="text-[11px] flex items-center gap-1 mb-2 px-1" style={{ color: 'var(--text2)' }}>
+                  <ChevronLeft size={12} /> {t('กลับไปเลือก repo', 'Back to repositories')}
+                </button>
+                <div className="font-bold text-sm mb-2 px-1 font-mono truncate">{pendingRepo?.owner}/{pendingRepo?.repo}</div>
+                <div className="text-[11px] mb-1.5 px-1" style={{ color: 'var(--text2)' }}>{t('เลือก branch ที่จะให้เอเจนต์ทำงานด้วย', 'Pick the branch the agent should work on')}</div>
+                <div className="space-y-1 max-h-72 overflow-y-auto">
+                  {ghBusy || !ghBranchList ? (
+                    <div className="py-6 flex justify-center"><Spinner size={18} /></div>
+                  ) : (
+                    ghBranchList.map((b) => {
+                      const active = conv.githubRepo?.repo === pendingRepo?.repo && conv.githubRepo?.branch === b;
+                      return (
+                        <button key={b} onClick={() => pickBranch(b)} className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left transition hover:bg-white/5" style={active ? { background: 'color-mix(in srgb, var(--acc1) 12%, transparent)' } : undefined}>
+                          <GitBranch size={13} style={{ color: 'var(--ok)' }} className="shrink-0" />
+                          <span className="min-w-0 flex-1 text-xs font-mono truncate">{b}</span>
+                          {active && <Check size={14} style={{ color: 'var(--ok)' }} className="shrink-0" />}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </>
+            )}
+          </motion.div>
+        </>
+      )}
+      <CreateRepoModal
+        open={createRepoOpen}
+        onClose={() => setCreateRepoOpen(false)}
+        token={ghToken}
+        onCreated={(r) => {
+          updateConversation(conv.id, { githubRepo: { owner: r.owner, repo: r.name, branch: r.branch } });
+          setGhRepoList(null); // โหลานรายการใหม่ครั้งหน้า
+          hapticOk();
+          toast(t(`สร้างและเลือก ${r.owner}/${r.name} ให้แล้ว`, `Created & selected ${r.owner}/${r.name}`));
+        }}
+      />
 
       {/* ===== Bottom sheet: แนบไฟล์ ===== */}
       {attachSheetOpen && (

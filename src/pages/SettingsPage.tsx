@@ -361,7 +361,7 @@ export default function SettingsPage() {
       <Card className="p-4 space-y-3">
         <div className="font-semibold text-sm flex items-center gap-2"><CloudDownload size={15} style={{ color: 'var(--acc1)' }} /> {t('อัปเดตแอป', 'App update')}</div>
         <div className="text-xs" style={{ color: 'var(--text2)' }}>
-          Haru AI v4.7.0 · {t('ติดตั้งเมื่อ', 'Installed')} {new Date(installedAt).toLocaleDateString()}
+          Haru AI v4.8.0 · {t('ติดตั้งเมื่อ', 'Installed')} {new Date(installedAt).toLocaleDateString()}
         </div>
         <Btn small variant="soft" disabled={checkingUpdate} onClick={async () => {
           setCheckingUpdate(true);
@@ -400,7 +400,7 @@ export default function SettingsPage() {
       <Card className="p-5 space-y-2">
         <div className="font-semibold text-sm flex items-center gap-2"><Info size={14} style={{ color: 'var(--acc2)' }} /> {t('เกี่ยวกับแอป', 'About')}</div>
         <div className="text-xs space-y-1" style={{ color: 'var(--text2)' }}>
-          <p><b className="grad-text">Haru AI</b> v4.7.0 — {t('ผู้ช่วย AI ส่วนตัวสุดน่ารัก — คลังคีย์ + เอเจนต์ + ปลั๊กอิน + MCP + แชท AI ในที่เดียว', 'Your adorable personal AI — key vault + agents + plugins + MCP + chat in one app')}</p>
+          <p><b className="grad-text">Haru AI</b> v4.8.0 — {t('ผู้ช่วย AI ส่วนตัวสุดน่ารัก — คลังคีย์ + เอเจนต์ + ปลั๊กอิน + MCP + แชท AI ในที่เดียว', 'Your adorable personal AI — key vault + agents + plugins + MCP + chat in one app')}</p>
           <p>{t('สร้างด้วย React + TypeScript + Capacitor · เข้ารหัส AES-GCM 256 · ข้อมูลเก็บในเครื่องคุณ 100%', 'Built with React + TypeScript + Capacitor · AES-GCM 256 encryption · 100% local-first')}</p>
           <a href="https://github.com/HaruZaki-Natari/TestAppai" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-[var(--acc2)] transition">
             <Github size={13} /> github.com/HaruZaki-Natari/TestAppai

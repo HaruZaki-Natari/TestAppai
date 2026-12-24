@@ -2,8 +2,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Bug, File as FileIcon, FilePlus, Folder, Github, GitBranch, KeyRound, Link2,
-  Play, Save, Sparkles, Upload,
+  Play, Plus, Save, Sparkles, Upload,
 } from 'lucide-react';
+import CreateRepoModal from '../components/CreateRepoModal';
 import { useVault, providerById } from '../store';
 import { useT } from '../i18n';
 import { KEYLESS_PROVIDER } from '../providers';
@@ -222,6 +223,8 @@ function ManageTab({ token }: { token: string }) {
   const [issueTitle, setIssueTitle] = useState('');
   const [issueBody, setIssueBody] = useState('');
   const [gistOpen, setGistOpen] = useState(false);
+  const [repoSearch, setRepoSearch] = useState('');
+  const [createRepoOpen, setCreateRepoOpen] = useState(false);
   const [gistName, setGistName] = useState('note.md');
   const [gistContent, setGistContent] = useState('');
 
@@ -309,12 +312,16 @@ function ManageTab({ token }: { token: string }) {
     <div className="space-y-3">
       {!selRepo ? (
         <>
-          <div className="flex justify-end">
-            <Btn small variant="soft" onClick={() => setGistOpen(true)}><FilePlus size={13} /> {t('สร้าง Gist ด่วน', 'Quick gist')}</Btn>
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Input value={repoSearch} onChange={(e) => setRepoSearch(e.target.value)} placeholder={t('ค้นหา repo...', 'Search repositories...')} className="!text-xs !py-2" />
+            </div>
+            <Btn small variant="soft" onClick={() => setCreateRepoOpen(true)}><Plus size={13} /> {t('สร้าง Repo ใหม่', 'New repository')}</Btn>
+            <Btn small variant="soft" onClick={() => setGistOpen(true)}><FilePlus size={13} /> {t('Gist ด่วน', 'Gist')}</Btn>
           </div>
           {!repos ? <div className="py-8 flex justify-center"><Spinner /></div> : (
             <div className="grid sm:grid-cols-2 gap-2">
-              {repos.map((r: any) => (
+              {repos.filter((r: any) => r.full_name.toLowerCase().includes(repoSearch.toLowerCase())).map((r: any) => (
                 <Card key={r.id} className="p-3.5" onClick={() => openRepo(r)}>
                   <div className="text-xs font-semibold truncate flex items-center gap-1.5">
                     <GitBranch size={12} style={{ color: 'var(--acc2)' }} /> {r.name}
@@ -378,6 +385,12 @@ function ManageTab({ token }: { token: string }) {
           <Btn onClick={createIssue} disabled={busy} className="w-full"><Bug size={14} /> {t('สร้าง Issue', 'Create issue')}</Btn>
         </div>
       </Modal>
+      <CreateRepoModal
+        open={createRepoOpen}
+        onClose={() => setCreateRepoOpen(false)}
+        token={token}
+        onCreated={() => { ghRepos(token).then(setRepos).catch(() => { /* */ }); }}
+      />
       <Modal open={gistOpen} onClose={() => setGistOpen(false)} title={t('สร้าง Gist', 'New gist')}>
         <div className="space-y-3">
           <Field label={t('ชื่อไฟล์', 'Filename')}><Input value={gistName} onChange={(e) => setGistName(e.target.value)} className="font-mono" /></Field>
