@@ -56,8 +56,12 @@
 - รองรับ 15 ค่าย: OpenAI, Claude, Gemini, OpenRouter, Groq, DeepSeek, xAI, Mistral, Perplexity, Together, Fireworks, Cohere, HuggingFace, Azure, Ollama + **สร้างผู้ให้บริการเองได้**
 - ทดสอบคีย์จริง + ดึงรายชื่อโมเดลจาก API + ส่งออก/นำเข้าคลัง (เข้ารหัสได้)
 
-### 🆓 AI ฟรีไม่ต้องใช้คีย์
+### 🆓 AI ฟรีไม่ต้องใช้คีย์ (อัปเกรดแล้ว)
 - **Pollinations** — แชทและเจนภาพในแอปได้ทันทีโดยไม่ต้องมีคีย์ใด ๆ
+- **โมเดล `auto` + fallback chain** — ถ้าโมเดลฟรีตัวไหนล่ม/ติดลิมิต สลับตัวอื่นให้เองอัตโนมัติ (openai-fast → openai → mistral → llama → deepseek) พร้อมบอกว่าตัวไหนตอบ
+- **ดึงรายชื่อโมเดลฟรีสด ๆ จาก server** พร้อมคำอธิบายและความสามารถ (vision/reasoning)
+- **แนบรูปถาม AI ได้ (Vision)** — ทั้งโหมดฟรี, Gemini และ OpenAI-compatible
+- **คู่มือ "รับคีย์ฟรีใน 1 นาที"** ในหน้า API Keys — Gemini, Groq, OpenRouter, Cerebras, HuggingFace, Mistral (Free Tier แรงกว่าโมเดลไม่ใช้คีย์มาก) + ผู้ให้บริการ Cerebras ความเร็วสูงพิเศษ
 - ทางลัดเปิด **Meta AI** (ไม่มี API สาธารณะ), ChatGPT, Gemini, Copilot, DeepSeek, Perplexity, HuggingChat
 - โมเดล **Llama ของ Meta** ใช้ในแอปได้จริงผ่าน Groq / HuggingFace (สมัครคีย์ฟรี)
 

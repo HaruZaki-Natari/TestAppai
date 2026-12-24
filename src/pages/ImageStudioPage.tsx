@@ -35,6 +35,7 @@ export default function ImageStudioPage() {
   const [size, setSize] = useState('1024x1024');
   const [style, setStyle] = useState('');
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1e9));
+  const [imgModel, setImgModel] = useState('flux');
   const [currentUrl, setCurrentUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [viewing, setViewing] = useState<string | null>(null);
@@ -43,7 +44,7 @@ export default function ImageStudioPage() {
     if (!prompt.trim()) { toast(t('พิมพ์คำอธิบายภาพก่อน', 'Describe the image first'), 'error'); return; }
     const s = SIZES.find((x) => x.id === size) ?? SIZES[0];
     setLoading(true);
-    setCurrentUrl(pollinationsImageUrl(prompt.trim() + style, { width: s.w, height: s.h, seed }));
+    setCurrentUrl(pollinationsImageUrl(prompt.trim() + style, { width: s.w, height: s.h, seed, model: imgModel }));
   };
 
   const onLoaded = () => {
@@ -94,7 +95,7 @@ export default function ImageStudioPage() {
               placeholder={t('เช่น แมวอวกาศขี่จรวดผ่านกาแล็กซีสีม่วง เรืองแสง', 'e.g. a cosmic cat riding a rocket through a purple glowing galaxy')}
             />
           </Field>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
             <Field label={t('ขนาด', 'Size')}>
               <Select value={size} onChange={(e) => setSize(e.target.value)}>
                 {SIZES.map((s) => <option key={s.id} value={s.id}>{t(s.th, s.en)}</option>)}
@@ -103,6 +104,13 @@ export default function ImageStudioPage() {
             <Field label={t('สไตล์', 'Style')}>
               <Select value={style} onChange={(e) => setStyle(e.target.value)}>
                 {STYLES.map((s) => <option key={s.id} value={s.id}>{t(s.th, s.en)}</option>)}
+              </Select>
+            </Field>
+            <Field label={t('โมเดลภาพ', 'Image model')}>
+              <Select value={imgModel} onChange={(e) => setImgModel(e.target.value)}>
+                <option value="flux">Flux — {t('คมที่สุด', 'best quality')}</option>
+                <option value="turbo">Turbo — {t('เร็วสุด', 'fastest')}</option>
+                <option value="gptimage">GPT Image</option>
               </Select>
             </Field>
             <Field label="Seed">

@@ -18,6 +18,7 @@ export interface ProviderDef {
   editableBaseUrl?: boolean;
   local?: boolean;
   keyless?: boolean; // ใช้ได้โดยไม่ต้องมี API key เช่น Pollinations
+  freeTier?: boolean; // มีโควตาใช้ฟรี (ต้องสมัครคีย์ฟรี)
   custom?: boolean; // ผู้ใช้สร้างเอง
 }
 
@@ -123,6 +124,7 @@ export interface ChatMessage {
   ts: number;
   error?: boolean;
   groundings?: { title: string; uri: string }[]; // แหล่งอ้างอิงจาก Google Search grounding
+  images?: string[]; // รูปที่แนบไปกับข้อความ (data URL) สำหรับโมเดล vision
   agentTrace?: AgentTraceLine[]; // สถานะระหว่างทำงานของเอเจนต์ (แสดงในหน้าแชท)
 }
 

@@ -170,8 +170,8 @@ export default function Dashboard({ go }: { go: (p: PageId) => void }) {
           </div>
           <p className="text-[11px] mt-3" style={{ color: 'var(--text2)' }}>
             {t(
-              'Meta AI ไม่มี API สาธารณะ จึงเปิดผ่านเบราว์เซอร์ได้ — แต่โมเดล Llama ของ Meta ใช้ในแอปนี้ได้จริงผ่าน Groq / HuggingFace (คีย์ฟรี) และแชทในแอปใช้ Pollinations ได้ทันทีโดยไม่ต้องมีคีย์ใด ๆ',
-              'Meta AI has no public API so it opens in the browser — but Meta\'s Llama models work in this app via Groq / HuggingFace (free keys), and in-app chat works instantly via Pollinations without any key.',
+              'Meta AI ไม่มี API สาธารณะ จึงเปิดผ่านเบราว์เซอร์ได้ — แต่โมเดล Llama ของ Meta ใช้ในแอปนี้ได้จริงผ่าน Groq / HuggingFace (คีย์ฟรี) และแชทในแอปใช้ Pollinations โมเดล auto สลับตัวให้อัตโนมัติเมื่อติดลิมิต พร้อมแนบรูปถาม AI ได้ — หรือกดปุ่ม "คีย์ฟรี" ในหน้า API Keys เพื่อรับคีย์ Gemini/Groq/Cerebras ฟรีที่แรงยิ่งกว่า',
+              'Meta AI has no public API so it opens in the browser — but Meta\'s Llama models work via Groq / HuggingFace (free keys). In-app chat uses Pollinations with an auto model that fails over when rate-limited, supports image attachments — or press "Free keys" in API Keys to grab free Gemini/Groq/Cerebras keys that are even stronger.',
             )}
           </p>
         </Card>

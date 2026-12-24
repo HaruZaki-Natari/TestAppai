@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   AlertCircle, BookOpen, Bot, Brain, CircleStop, Copy, Download, ExternalLink, Eye,
-  FileJson, Info, MessageSquarePlus, MessageSquareText, RefreshCw, Settings2,
+  FileJson, Info, MessageSquarePlus, MessageSquareText, Paperclip, RefreshCw, Settings2,
   SlidersHorizontal, Sparkles, Trash2, Wrench, X,
 } from 'lucide-react';
 import type { AgentTraceLine, ChatMessage, GenParams } from '../types';
@@ -11,7 +11,7 @@ import { DEFAULT_GEN_PARAMS } from '../types';
 import { useVault, providerById, uid } from '../store';
 import { useT } from '../i18n';
 import { KEYLESS_PROVIDER } from '../providers';
-import { chatStream, testProviderKey, type Grounding } from '../api';
+import { chatStream, fetchKeylessModels, testProviderKey, type Grounding } from '../api';
 import { runGeminiAgentLoop } from '../agent/geminiAgent';
 import type { AgentCtx } from '../agent/tools';
 import { ProviderMark } from '../components/icons';
@@ -41,6 +41,8 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
   const [fetchingModels, setFetchingModels] = useState(false);
   const [extraModels, setExtraModels] = useState<string[]>([]);
   const [stopInput, setStopInput] = useState('');
+  const [attachments, setAttachments] = useState<string[]>([]);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [approveReq, setApproveReq] = useState<{ tool: string; args: string } | null>(null);
   const approveResolve = useRef<((v: boolean) => void) | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -67,6 +69,36 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [conv?.messages.length, conv?.messages[conv.messages.length - 1]?.content, conv?.messages[conv.messages.length - 1]?.agentTrace?.length]);
 
+  // ย่อรูปก่อนแนบ (ด้านยาวสุด 1024px) เพื่อไม่ให้ payload ใหญ่เกิน
+  const fileToDataUrl = (file: File) =>
+    new Promise<string>((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        const scale = Math.min(1, 1024 / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('โหลดรูปไม่สำเร็จ')); };
+      img.src = url;
+    });
+
+  const onPickFiles = async (files: FileList | null) => {
+    if (!files) return;
+    for (const f of Array.from(files).slice(0, 2)) {
+      if (!f.type.startsWith('image/')) continue;
+      if (attachments.length >= 2) break;
+      try {
+        const u = await fileToDataUrl(f);
+        setAttachments((a) => [...a, u].slice(0, 2));
+      } catch { /* ข้ามรูปที่โหลดไม่ได้ */ }
+    }
+  };
+
   const setParams = (patch: Partial<GenParams>) => {
     if (!conv) return;
     updateConversation(conv.id, { params: { ...conv.params, ...patch } });
@@ -75,6 +107,18 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
   const fetchModels = async () => {
     if (!provider || !conv) return;
     setFetchingModels(true);
+    if (provider.keyless) {
+      try {
+        const list = await fetchKeylessModels();
+        setExtraModels(['auto', ...list.map((m) => m.id)]);
+        const visionCount = list.filter((m) => m.vision).length;
+        toast(t(`พบ ${list.length} โมเดลฟรี (รองรับรูปภาพ ${visionCount} ตัว)`, `Found ${list.length} free models (${visionCount} vision-capable)`));
+      } catch (e) {
+        toast((e as Error).message, 'error');
+      }
+      setFetchingModels(false);
+      return;
+    }
     const r = await testProviderKey(provider, selectedKey ? getKeyValue(selectedKey.id) : '', selectedKey?.baseUrl);
     if (r.ok && r.models?.length) {
       setExtraModels(r.models.slice(0, 200));
@@ -107,8 +151,10 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     const model = conv.model.trim() || provider.models[0] || 'openai';
 
     if (!overrideText) setInput('');
-    const userMsg: ChatMessage = { id: uid(), role: 'user', content: text, ts: Date.now() };
+    const imgs = overrideText ? [] : [...attachments];
+    const userMsg: ChatMessage = { id: uid(), role: 'user', content: text, ts: Date.now(), ...(imgs.length ? { images: imgs } : {}) };
     pushConvMessage(conv.id, userMsg);
+    setAttachments([]);
     if (conv.messages.filter((m) => m.role === 'user').length === 0) {
       updateConversation(conv.id, { title: text.slice(0, 40) });
     }
@@ -119,7 +165,12 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     const history = [...conv.messages, userMsg]
       .filter((m) => !m.error && m.content)
       .slice(-20)
-      .map((m) => ({ role: m.role, content: m.content }));
+      .map((m) => ({
+        role: m.role,
+        content: m.images?.length
+          ? [{ type: 'text', text: m.content }, ...m.images.map((u) => ({ type: 'image_url', image_url: { url: u } }))]
+          : m.content,
+      }));
     const messages = [
       ...(conv.systemPrompt.trim() ? [{ role: 'system' as const, content: conv.systemPrompt.trim() }] : []),
       ...history,
@@ -131,6 +182,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
         { provider, key: selectedKey ? getKeyValue(selectedKey.id) : '', baseUrl: selectedKey?.baseUrl, model, messages, gen: conv.params },
         (d) => { acc += d; updateConvMessage(conv.id, aiId, { content: acc }); },
         (g: Grounding[]) => updateConvMessage(conv.id, aiId, { groundings: g }),
+        (usedModel: string) => updateConvMessage(conv.id, aiId, { model: usedModel }),
       );
       if (!acc.trim()) updateConvMessage(conv.id, aiId, { content: t('(ไม่มีข้อความตอบกลับ)', '(empty response)') });
     } catch (e) {
@@ -407,24 +459,50 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
           <div ref={bottomRef} />
         </Card>
 
-        <div className="flex gap-2 items-end">
-          <TextArea
-            rows={1}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
-            placeholder={conv.agentMode ? t('สั่งงานเอเจนต์... (มีปุ่มหยุดระหว่างทำงาน)', 'Give the agent a task... (stop button while running)') : t('พิมพ์ข้อความ... (Enter ส่ง, Shift+Enter ขึ้นบรรทัด)', 'Type a message... (Enter to send)')}
-            className="flex-1 resize-none"
-          />
-          {busy && conv.agentMode ? (
-            <Btn variant="danger" onClick={stopAgent} className="!px-4 !py-3" title={t('หยุดเอเจนต์', 'Stop agent')}>
-              <CircleStop size={16} />
-            </Btn>
-          ) : (
-            <Btn onClick={() => send()} disabled={busy || !input.trim()} className="!px-4 !py-3">
-              {busy ? <Spinner size={16} /> : <Sparkles size={16} />}
-            </Btn>
+        <div className="space-y-2">
+          {attachments.length > 0 && (
+            <div className="flex gap-2">
+              {attachments.map((u, i) => (
+                <div key={i} className="relative">
+                  <img src={u} alt="" className="w-14 h-14 rounded-xl object-cover" style={{ border: '1px solid var(--border)' }} />
+                  <button
+                    onClick={() => setAttachments(attachments.filter((_, j) => j !== i))}
+                    className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-500 text-white flex items-center justify-center"
+                  >
+                    <X size={11} />
+                  </button>
+                </div>
+              ))}
+              <div className="text-[10px] self-end pb-1" style={{ color: 'var(--text2)' }}>
+                {t('แนบแล้ว — ถามเกี่ยวกับรูปได้เลย', 'Attached — ask about the image')}
+              </div>
+            </div>
           )}
+          <div className="flex gap-2 items-end">
+            <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { onPickFiles(e.target.files); e.target.value = ''; }} />
+            {!conv.agentMode && (
+              <Btn variant="soft" onClick={() => fileRef.current?.click()} className="!px-3 !py-3" title={t('แนบรูปภาพ (โมเดล vision)', 'Attach image (vision models)')}>
+                <Paperclip size={16} />
+              </Btn>
+            )}
+            <TextArea
+              rows={1}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
+              placeholder={conv.agentMode ? t('สั่งงานเอเจนต์... (มีปุ่มหยุดระหว่างทำงาน)', 'Give the agent a task... (stop button while running)') : t('พิมพ์ข้อความ... (Enter ส่ง, Shift+Enter ขึ้นบรรทัด)', 'Type a message... (Enter to send)')}
+              className="flex-1 resize-none"
+            />
+            {busy && conv.agentMode ? (
+              <Btn variant="danger" onClick={stopAgent} className="!px-4 !py-3" title={t('หยุดเอเจนต์', 'Stop agent')}>
+                <CircleStop size={16} />
+              </Btn>
+            ) : (
+              <Btn onClick={() => send()} disabled={busy || (!input.trim() && attachments.length === 0)} className="!px-4 !py-3">
+                {busy ? <Spinner size={16} /> : <Sparkles size={16} />}
+              </Btn>
+            )}
+          </div>
         </div>
         <div className="text-[10px] text-center" style={{ color: 'var(--text2)' }}>
           {t('ส่งตรงจากเครื่องคุณถึงผู้ให้บริการด้วยคีย์ของคุณเอง — ตรวจสอบคำตอบก่อนใช้งานเสมอ', 'Sent directly from your device with your own key — always verify answers')}
@@ -534,7 +612,16 @@ function MessageBubble({ m, busy }: { m: ChatMessage; busy: boolean }) {
   if (m.role === 'user') {
     return (
       <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex justify-end">
-        <div className="max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm btn-grad whitespace-pre-wrap break-words">{m.content}</div>
+        <div className="max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm btn-grad">
+          {m.images && m.images.length > 0 && (
+            <div className="flex gap-1.5 mb-1.5 flex-wrap justify-end">
+              {m.images.map((u, i) => (
+                <img key={i} src={u} alt="" className="w-24 h-24 rounded-xl object-cover" />
+              ))}
+            </div>
+          )}
+          <span className="whitespace-pre-wrap break-words">{m.content}</span>
+        </div>
       </motion.div>
     );
   }

@@ -24,6 +24,7 @@ export const PROVIDERS: ProviderDef[] = [
     keyHint: 'ขึ้นต้นด้วย AIza', keyPrefix: 'AIza',
     baseUrl: 'https://generativelanguage.googleapis.com', docsUrl: 'https://aistudio.google.com/app/apikey',
     models: ['gemini-helium', 'gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.0-flash'],
+    freeTier: true,
   },
   {
     id: 'openrouter', name: 'OpenRouter', vendor: 'OpenRouter', kind: 'openai',
@@ -31,6 +32,7 @@ export const PROVIDERS: ProviderDef[] = [
     keyHint: 'ขึ้นต้นด้วย sk-or-', keyPrefix: 'sk-or-',
     baseUrl: 'https://openrouter.ai/api/v1', docsUrl: 'https://openrouter.ai/keys',
     models: ['openai/gpt-4o', 'anthropic/claude-sonnet-4-5', 'google/gemini-2.5-flash', 'meta-llama/llama-3.3-70b-instruct'],
+    freeTier: true,
   },
   {
     id: 'groq', name: 'Groq', vendor: 'Groq', kind: 'openai',
@@ -38,6 +40,7 @@ export const PROVIDERS: ProviderDef[] = [
     keyHint: 'ขึ้นต้นด้วย gsk_', keyPrefix: 'gsk_',
     baseUrl: 'https://api.groq.com/openai/v1', docsUrl: 'https://console.groq.com/keys',
     models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'openai/gpt-oss-120b'],
+    freeTier: true,
   },
   {
     id: 'deepseek', name: 'DeepSeek', vendor: 'DeepSeek', kind: 'openai',
@@ -59,6 +62,7 @@ export const PROVIDERS: ProviderDef[] = [
     keyHint: 'API Key จาก Mistral Console',
     baseUrl: 'https://api.mistral.ai/v1', docsUrl: 'https://console.mistral.ai/api-keys',
     models: ['mistral-large-latest', 'mistral-small-latest', 'codestral-latest'],
+    freeTier: true,
   },
   {
     id: 'perplexity', name: 'Perplexity', vendor: 'Perplexity', kind: 'openai',
@@ -73,6 +77,7 @@ export const PROVIDERS: ProviderDef[] = [
     keyHint: 'API Key จาก Together',
     baseUrl: 'https://api.together.xyz/v1', docsUrl: 'https://api.together.ai/settings/api-keys',
     models: ['meta-llama/Llama-3.3-70B-Instruct-Turbo', 'Qwen/Qwen2.5-72B-Instruct-Turbo'],
+    freeTier: true,
   },
   {
     id: 'fireworks', name: 'Fireworks AI', vendor: 'Fireworks', kind: 'openai',
@@ -80,6 +85,7 @@ export const PROVIDERS: ProviderDef[] = [
     keyHint: 'ขึ้นต้นด้วย fw_', keyPrefix: 'fw_',
     baseUrl: 'https://api.fireworks.ai/inference/v1', docsUrl: 'https://fireworks.ai/account/api-keys',
     models: ['accounts/fireworks/models/llama-v3p3-70b-instruct'],
+    freeTier: true,
   },
   {
     id: 'cohere', name: 'Cohere', vendor: 'Cohere', kind: 'openai',
@@ -94,6 +100,15 @@ export const PROVIDERS: ProviderDef[] = [
     keyHint: 'ขึ้นต้นด้วย hf_', keyPrefix: 'hf_',
     baseUrl: 'https://router.huggingface.co/v1', docsUrl: 'https://huggingface.co/settings/tokens',
     models: ['meta-llama/Llama-3.3-70B-Instruct', 'Qwen/Qwen2.5-72B-Instruct'],
+    freeTier: true,
+  },
+  {
+    id: 'cerebras', name: 'Cerebras', vendor: 'Cerebras', kind: 'openai',
+    color: '#f15a29', gradient: 'linear-gradient(135deg,#f15a29,#f59e0b)', icon: 'bolt',
+    keyHint: 'ขึ้นต้นด้วย csk-', keyPrefix: 'csk-',
+    baseUrl: 'https://api.cerebras.ai/v1', docsUrl: 'https://cloud.cerebras.ai',
+    models: ['llama-3.3-70b', 'llama3.1-8b', 'qwen-3-32b'],
+    freeTier: true,
   },
   {
     id: 'azure', name: 'Azure OpenAI', vendor: 'Microsoft', kind: 'openai',
@@ -123,7 +138,7 @@ export const KEYLESS_PROVIDER: ProviderDef = {
   keyHint: 'ไม่ต้องใช้ API key — ใช้ได้ทันที',
   baseUrl: 'https://text.pollinations.ai',
   docsUrl: 'https://pollinations.ai',
-  models: ['openai', 'openai-fast', 'mistral', 'llama', 'deepseek', 'qwen-coder', 'searchgpt'],
+  models: ['auto', 'openai-fast', 'openai', 'mistral', 'llama', 'deepseek', 'qwen-coder', 'searchgpt'],
   keyless: true,
 };
 
@@ -137,6 +152,49 @@ export const FREE_AI_LINKS: { name: string; url: string; desc: string; color: st
   { name: 'Perplexity', url: 'https://www.perplexity.ai/', desc: 'ค้นหาพร้อมคำตอบจาก AI', color: '#20808d' },
   { name: 'HuggingChat', url: 'https://huggingface.co/chat/', desc: 'แชทโอเพนซอร์สจาก Hugging Face', color: '#ffbd45' },
   { name: 'Llama (โมเดลของ Meta)', url: 'https://groq.com/', desc: 'ใช้ Llama ของ Meta ผ่าน Groq ฟรี — ใส่คีย์ Groq ในแอปนี้ได้เลย', color: '#a3e635' },
+];
+
+// คู่มือรับคีย์ฟรี — ฟรีและแรงกว่าโมเดลไม่ใช้คีย์มาก
+export interface FreeKeyGuide {
+  providerId: string;
+  name: string;
+  color: string;
+  url: string;
+  th: string;
+  en: string;
+}
+
+export const FREE_KEY_GUIDES: FreeKeyGuide[] = [
+  {
+    providerId: 'gemini', name: 'Google Gemini', color: '#4285f4', url: 'https://aistudio.google.com/app/apikey',
+    th: 'ฟรีและแรงที่สุดในกลุ่ม Free Tier — ได้โควตา Gemini 2.5 Flash ใช้ทุกวัน แค่ล็อกอิน Google แล้วกด Create API Key',
+    en: 'Strongest free tier — daily Gemini 2.5 Flash quota. Sign in with Google and click Create API Key.',
+  },
+  {
+    providerId: 'groq', name: 'Groq', color: '#f55036', url: 'https://console.groq.com/keys',
+    th: 'ฟรีและเร็วสุดขีด (หลายร้อย token/วินาที) ใช้ Llama 3.3 70B ได้ สมัครด้วย Google ได้เลย',
+    en: 'Free and extremely fast (hundreds of tokens/sec) with Llama 3.3 70B. Sign in with Google.',
+  },
+  {
+    providerId: 'openrouter', name: 'OpenRouter', color: '#8b5cf6', url: 'https://openrouter.ai/keys',
+    th: 'คีย์เดียวใช้ได้ร้อยโมเดล รวมโมเดล :free หลายตัว เช่น Llama, DeepSeek, Qwen',
+    en: 'One key for hundreds of models, including many :free ones (Llama, DeepSeek, Qwen).',
+  },
+  {
+    providerId: 'cerebras', name: 'Cerebras', color: '#f15a29', url: 'https://cloud.cerebras.ai',
+    th: 'Free Tier ความเร็วระดับพัน token/วินาที บน Llama 3.3 70B — สมัครแล้วสร้างคีย์ได้ทันที',
+    en: 'Free tier running Llama 3.3 70B at thousands of tokens/sec — sign up and create a key instantly.',
+  },
+  {
+    providerId: 'huggingface', name: 'HuggingFace', color: '#ffbd45', url: 'https://huggingface.co/settings/tokens',
+    th: 'เครดิต inference ฟรีรายเดือน ใช้โมเดลโอเพนซอร์สได้หลากหลาย',
+    en: 'Free monthly inference credit across many open models.',
+  },
+  {
+    providerId: 'mistral', name: 'Mistral', color: '#fa520f', url: 'https://console.mistral.ai/api-keys',
+    th: 'มี Free plan สำหรับทดสอบโมเดล Mistral รวม Codestral สายเขียนโค้ด',
+    en: 'Free plan to try Mistral models, including Codestral for coding.',
+  },
 ];
 
 export const ACCENTS: Record<string, { a: string; b: string; label: string }> = {

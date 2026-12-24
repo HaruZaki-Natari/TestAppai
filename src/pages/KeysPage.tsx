@@ -2,12 +2,12 @@
 import { useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  Download, Eye, EyeOff, KeyRound, Pencil, Plus, RefreshCw, Search, Star, Trash2, Upload, Zap,
+  Download, ExternalLink, Eye, EyeOff, Gift, KeyRound, Pencil, Plus, RefreshCw, Search, Star, Trash2, Upload, Zap,
 } from 'lucide-react';
 import type { ApiKeyEntry, ProviderDef } from '../types';
 import { useVault, providerById } from '../store';
 import { useT } from '../i18n';
-import { PROVIDERS } from '../providers';
+import { FREE_KEY_GUIDES, PROVIDERS } from '../providers';
 import { testProviderKey } from '../api';
 import { decryptWithPassword } from '../crypto';
 import {
@@ -31,6 +31,8 @@ export default function KeysPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<ApiKeyEntry | null>(null);
   const [customProvOpen, setCustomProvOpen] = useState(false);
+  const [freeGuideOpen, setFreeGuideOpen] = useState(false);
+  const [preselectProvider, setPreselectProvider] = useState<string | undefined>(undefined);
   const [testingAll, setTestingAll] = useState(false);
   const [impPw, setImpPw] = useState<string | null>(null); // เนื้อหาไฟล์ที่เข้ารหัสรอใส่รหัสผ่าน
   const [impPwVal, setImpPwVal] = useState('');
@@ -102,6 +104,7 @@ export default function KeysPage() {
       <SectionTitle
         right={
           <div className="flex gap-1.5">
+            <Btn small variant="soft" onClick={() => setFreeGuideOpen(true)} title={t('คู่มือรับคีย์ฟรี', 'Free key guide')}><Gift size={14} /> {t('คีย์ฟรี', 'Free keys')}</Btn>
             <Btn small variant="ghost" onClick={onExport} title={t('ส่งออกคลัง', 'Export vault')}><Download size={14} /></Btn>
             <Btn small variant="ghost" onClick={() => fileRef.current?.click()} title={t('นำเข้าคลัง', 'Import vault')}><Upload size={14} /></Btn>
             <Btn small onClick={() => setAddOpen(true)}><Plus size={14} /> {t('เพิ่มคีย์', 'Add Key')}</Btn>
@@ -160,7 +163,12 @@ export default function KeysPage() {
       )}
 
       {/* Modal ต่าง ๆ */}
-      <AddKeyModal open={addOpen} onClose={() => setAddOpen(false)} onCreateProvider={() => { setAddOpen(false); setCustomProvOpen(true); }} />
+      <AddKeyModal open={addOpen} onClose={() => { setAddOpen(false); setPreselectProvider(undefined); }} onCreateProvider={() => { setAddOpen(false); setCustomProvOpen(true); }} initialProviderId={preselectProvider} />
+      <FreeKeyGuideModal
+        open={freeGuideOpen}
+        onClose={() => setFreeGuideOpen(false)}
+        onAddKey={(providerId) => { setFreeGuideOpen(false); setPreselectProvider(providerId); setAddOpen(true); }}
+      />
       <EditKeyModal entry={editing} onClose={() => setEditing(null)} />
       <CustomProviderModal open={customProvOpen} onClose={() => setCustomProvOpen(false)} onCreated={() => setAddOpen(true)} />
       <Modal open={impPw !== null} onClose={() => setImpPw(null)} title={t('ไฟล์เข้ารหัส', 'Encrypted file')}>
@@ -249,7 +257,7 @@ function KeyCard({ entry, onEdit }: { entry: ApiKeyEntry; onEdit: () => void }) 
 }
 
 // ========== Modal เพิ่มคีย์ ==========
-function AddKeyModal({ open, onClose, onCreateProvider }: { open: boolean; onClose: () => void; onCreateProvider: () => void }) {
+function AddKeyModal({ open, onClose, onCreateProvider, initialProviderId }: { open: boolean; onClose: () => void; onCreateProvider: () => void; initialProviderId?: string }) {
   const t = useT();
   const toast = useToast();
   const customProviders = useVault((s) => s.customProviders);
@@ -263,6 +271,12 @@ function AddKeyModal({ open, onClose, onCreateProvider }: { open: boolean; onClo
   const [show, setShow] = useState(false);
 
   const reset = () => { setSel(null); setLabel(''); setKey(''); setBaseUrl(''); setModels(''); setNote(''); setShow(false); };
+  // เลือกผู้ให้บริการให้อัตโนมัติเมื่อมาจากคู่มือคีย์ฟรี
+  const allForInit = [...PROVIDERS, ...customProviders];
+  if (open && initialProviderId && sel?.id !== initialProviderId) {
+    const p = allForInit.find((x) => x.id === initialProviderId);
+    if (p) { setSel(p); setLabel(p.name); setBaseUrl(p.baseUrl); }
+  }
   const close = () => { reset(); onClose(); };
   const allProviders = [...PROVIDERS, ...customProviders];
 
@@ -291,7 +305,10 @@ function AddKeyModal({ open, onClose, onCreateProvider }: { open: boolean; onClo
               <ProviderMark provider={p} size={38} />
               <div className="min-w-0">
                 <div className="text-xs font-semibold truncate">{p.name}</div>
-                <div className="text-[10px] truncate" style={{ color: 'var(--text2)' }}>{p.vendor}</div>
+                <div className="text-[10px] truncate flex items-center gap-1" style={{ color: 'var(--text2)' }}>
+                  {p.vendor}
+                  {p.freeTier && <span className="text-[8px] px-1.5 py-0.5 rounded-full shrink-0" style={{ background: 'color-mix(in srgb, var(--ok) 15%, transparent)', color: 'var(--ok)' }}>Free Tier</span>}
+                </div>
               </div>
             </button>
           ))}
@@ -459,6 +476,38 @@ function CustomProviderModal({ open, onClose, onCreated }: { open: boolean; onCl
           <Input value={models} onChange={(e) => setModels(e.target.value)} placeholder="my-model-1, my-model-2" className="font-mono" />
         </Field>
         <Btn onClick={save} className="w-full"><Plus size={15} /> {t('สร้างผู้ให้บริการ', 'Create provider')}</Btn>
+      </div>
+    </Modal>
+  );
+}
+
+// ========== Modal คู่มือรับคีย์ฟรี ==========
+function FreeKeyGuideModal({ open, onClose, onAddKey }: { open: boolean; onClose: () => void; onAddKey: (providerId: string) => void }) {
+  const t = useT();
+  return (
+    <Modal open={open} onClose={onClose} title={t('รับคีย์ AI ฟรี ใน 1 นาที', 'Get free AI keys in 1 minute')} wide>
+      <div className="space-y-3">
+        <p className="text-xs" style={{ color: 'var(--text2)' }}>
+          {t(
+            'ผู้ให้บริการเหล่านี้มี Free Tier สมัครคีย์ฟรีแล้วนำมาใส่ในแอป — แรงกว่าและเสถียรกว่าโมเดลไม่ใช้คีย์มาก',
+            'These providers have free tiers — grab a free key, drop it into the app, and get far stronger & more reliable models than keyless.',
+          )}
+        </p>
+        {FREE_KEY_GUIDES.map((g) => (
+          <div key={g.providerId} className="glass rounded-2xl p-4 flex items-start gap-3">
+            <span className="w-3 h-3 rounded-full mt-1 shrink-0" style={{ background: g.color }} />
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-semibold">{g.name}</div>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--text2)' }}>{t(g.th, g.en)}</p>
+              <div className="flex gap-1.5 mt-2">
+                <a href={g.url} target="_blank" rel="noreferrer">
+                  <Btn small variant="soft"><ExternalLink size={12} /> {t('ไปเอาคีย์', 'Get key')}</Btn>
+                </a>
+                <Btn small onClick={() => onAddKey(g.providerId)}><Plus size={12} /> {t('เพิ่มคีย์ในคลัง', 'Add to vault')}</Btn>
+              </div>
+            </div>
+          </div>
+        ))}
       </div>
     </Modal>
   );

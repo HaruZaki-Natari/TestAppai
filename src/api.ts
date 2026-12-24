@@ -96,7 +96,8 @@ export interface ChatParams {
   key: string;
   baseUrl?: string;
   model: string;
-  messages: { role: 'user' | 'assistant' | 'system'; content: string }[];
+  // content เป็น string ปกติ หรือ array แบบ OpenAI multipart สำหรับแนบรูป (vision)
+  messages: { role: 'user' | 'assistant' | 'system'; content: string | any[] }[];
   gen?: GenParams;
 }
 
@@ -116,47 +117,60 @@ export async function chatStream(
   p: ChatParams,
   onDelta: (t: string) => void,
   onGroundings?: (g: Grounding[]) => void,
+  onModel?: (model: string) => void,
 ): Promise<string> {
   const gen = p.gen ?? DEFAULT_GEN_PARAMS;
   const base = (p.baseUrl || p.provider.baseUrl || '').replace(/\/+$/, '');
   if (!base) throw new Error('ยังไม่ได้ตั้งค่า Base URL');
 
-  // ----- Pollinations: ฟรี ไม่ต้องใช้คีย์ -----
+  // ----- Pollinations: ฟรี ไม่ต้องใช้คีย์ + โมเดล auto (fallback chain อัตโนมัติ) -----
   if (p.provider.keyless) {
-    try {
-      const res = await httpFetch(`${base}/openai`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: p.model, messages: p.messages, stream: true, ...(gen.jsonMode ? { jsonMode: true } : {}) }),
-      }, 120000);
-      if (res.ok) {
+    const chain =
+      !p.model || p.model === 'auto'
+        ? ['openai-fast', 'openai', 'mistral', 'llama', 'deepseek']
+        : [p.model, 'openai-fast', 'mistral'];
+    let lastErr: Error | null = null;
+    for (const m of chain) {
+      try {
+        const res = await httpFetch(`${base}/openai`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: m, messages: p.messages, stream: true, ...(gen.jsonMode ? { jsonMode: true } : {}) }),
+        }, 120000);
+        if (!res.ok) { lastErr = await errFromRes(res); continue; }
         const ct = res.headers.get('content-type') ?? '';
         if (ct.includes('application/json')) {
           const j = await res.json();
           const text = j.choices?.[0]?.message?.content ?? '';
-          onDelta(text);
-          return text;
+          if (text) { onModel?.(m); onDelta(text); return text; }
+          continue;
         }
         const text = await readOpenAISse(res, onDelta);
-        if (text) return text;
+        if (text) { onModel?.(m); return text; }
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') throw e;
+        lastErr = e as Error;
       }
-    } catch { /* ลองวิธีสำรอง */ }
-    // วิธีสำรอง: GET แบบง่าย
-    const lastUser = [...p.messages].reverse().find((m) => m.role === 'user')?.content ?? '';
-    const sys = p.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n');
-    const prompt = (sys ? sys + '\n\n' : '') + lastUser;
-    const res2 = await httpFetch(`${base}/${encodeURIComponent(prompt)}?model=${encodeURIComponent(p.model)}`, {}, 120000);
-    if (!res2.ok) throw await errFromRes(res2);
+    }
+    // วิธีสำรองสุดท้าย: GET แบบง่าย (ไม่รองรับรูปภาพ)
+    const flatten = (c: string | any[]) => (typeof c === 'string' ? c : c.filter((x) => x.type === 'text').map((x) => x.text).join('\n'));
+    const lastUser = [...p.messages].reverse().find((m) => m.role === 'user');
+    const sys = p.messages.filter((m) => m.role === 'system').map((m) => flatten(m.content)).join('\n');
+    const prompt = (sys ? sys + '\n\n' : '') + (lastUser ? flatten(lastUser.content) : '');
+    const res2 = await httpFetch(`${base}/${encodeURIComponent(prompt)}?model=openai`, {}, 120000);
+    if (!res2.ok) throw lastErr ?? (await errFromRes(res2));
     const text = await res2.text();
+    onModel?.('openai (fallback)');
     onDelta(text);
     return text;
   }
 
   // ----- Anthropic Claude -----
   if (p.provider.kind === 'anthropic') {
-    const sysParts = p.messages.filter((m) => m.role === 'system').map((m) => m.content);
+    const flatA = (c: string | any[]) => (typeof c === 'string' ? c : c.filter((x) => x.type === 'text').map((x) => x.text).join('\n'));
+    const sysParts = p.messages.filter((m) => m.role === 'system').map((m) => flatA(m.content));
     if (gen.jsonMode) sysParts.push('Respond ONLY with valid JSON, no markdown, no explanation.');
-    const msgs = p.messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role, content: m.content }));
+    const msgs = p.messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role, content: flatA(m.content) }));
     const clampT = Math.min(1, Math.max(0, gen.temperature));
     const body: Record<string, unknown> = {
       model: p.model,
@@ -192,10 +206,23 @@ export async function chatStream(
 
   // ----- Google Gemini -----
   if (p.provider.kind === 'gemini') {
-    const sys = p.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n');
+    const flat = (c: string | any[]) => (typeof c === 'string' ? c : c.filter((x) => x.type === 'text').map((x) => x.text).join('\n'));
+    const toGeminiParts = (c: string | any[]): Record<string, unknown>[] => {
+      if (typeof c === 'string') return [{ text: c }];
+      const parts: Record<string, unknown>[] = [];
+      for (const part of c) {
+        if (part.type === 'text') parts.push({ text: part.text });
+        else if (part.type === 'image_url' && typeof part.image_url?.url === 'string') {
+          const mm = part.image_url.url.match(/^data:(.+?);base64,(.*)$/);
+          if (mm) parts.push({ inlineData: { mimeType: mm[1], data: mm[2] } });
+        }
+      }
+      return parts.length ? parts : [{ text: '' }];
+    };
+    const sys = p.messages.filter((m) => m.role === 'system').map((m) => flat(m.content)).join('\n');
     const contents = p.messages
       .filter((m) => m.role !== 'system')
-      .map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+      .map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: toGeminiParts(m.content) }));
     const generationConfig: Record<string, unknown> = {
       temperature: gen.temperature,
       topP: gen.topP,
@@ -522,6 +549,29 @@ export async function mcpCallTool(s: McpServerEntry, toolName: string, args: Rec
     return content.map((c: { text?: string }) => c.text ?? JSON.stringify(c)).join('\n').slice(0, 3000);
   }
   return JSON.stringify(j?.result ?? j).slice(0, 3000);
+}
+
+// ---------- รายชื่อโมเดลฟรีแบบสด ๆ จาก Pollinations ----------
+export interface KeylessModelInfo {
+  id: string;
+  description?: string;
+  vision?: boolean;
+  reasoning?: boolean;
+}
+
+export async function fetchKeylessModels(): Promise<KeylessModelInfo[]> {
+  const res = await httpFetch('https://text.pollinations.ai/models');
+  if (!res.ok) throw await errFromRes(res);
+  const j = await res.json();
+  const arr: any[] = Array.isArray(j) ? j : j.data ?? [];
+  return arr
+    .map((m: any) => ({
+      id: m.id ?? m.name ?? '',
+      description: m.description,
+      vision: !!(m.vision || m.input_modalities?.includes?.('image')),
+      reasoning: !!m.reasoning,
+    }))
+    .filter((m) => m.id);
 }
 
 // ---------- Image Studio: เจนภาพฟรีไม่ใช้คีย์ (Pollinations) ----------
