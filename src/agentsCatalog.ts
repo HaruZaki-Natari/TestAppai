@@ -200,6 +200,15 @@ export const TOOL_SPECS: ToolSpec[] = [
     labelTh: 'ดูขั้นตอนที่พังของ build', labelEn: 'Inspect run jobs',
   },
   {
+    name: 'github_list_artifacts',
+    description: 'List recent build artifacts (e.g. built APKs) from GitHub Actions runs with name, size and download page. Accepts "owner/repo" in the repo field; omit owner/repo if a repo is selected in the chat UI.',
+    parameters: {
+      type: 'object',
+      properties: { owner: { type: 'string' }, repo: { type: 'string' } },
+    },
+    labelTh: 'ดูไฟล์ build (artifact)', labelEn: 'List build artifacts',
+  },
+  {
     name: 'github_create_release',
     description: 'Create a GitHub release (creates the tag) e.g. v0.1 with release notes. Accepts "owner/repo" in the repo field; omit owner/repo if a repo is selected in the chat UI.',
     parameters: {

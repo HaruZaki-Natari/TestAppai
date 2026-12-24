@@ -236,6 +236,17 @@ const EXECUTORS: Record<string, (args: Record<string, any>, ctx: AgentCtx) => Pr
       return jobs.map((j: any) => `${j.name}: ${j.conclusion ?? j.status}\n  ขั้นตอน: ${(j.steps ?? []).map((s: any) => `${s.name}=${s.conclusion ?? s.status}`).join(', ')}`).join('\n');
     } catch (e) { return ghFriendlyError(e, ctx.githubToken); }
   },
+  github_list_artifacts: async (args, ctx) => {
+    if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
+    const tgt = resolveRepoTarget(args, ctx);
+    if ('error' in tgt) return 'Tool error: ' + tgt.error;
+    try {
+      const r = await api.ghListArtifacts(ctx.githubToken, tgt.owner, tgt.repo);
+      const arts = r.artifacts ?? [];
+      if (!arts.length) return 'ยังไม่มี artifact จากการ build — สั่งรัน workflow ด้วย github_run_workflow ก่อน แล้วรอ 1-3 นาที';
+      return arts.map((a: any) => `${a.name} (${Math.round((a.size_in_bytes ?? 0) / 1024)} KB, สร้างเมื่อ ${a.created_at}) — ดาวน์โหลดได้ที่ ${tgt.owner}/${tgt.repo} แท็บ Actions → run → Artifacts`).join('\n');
+    } catch (e) { return ghFriendlyError(e, ctx.githubToken); }
+  },
   github_create_release: async (args, ctx) => {
     if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
     const tgt = resolveRepoTarget(args, ctx);
@@ -294,7 +305,9 @@ const EXECUTORS: Record<string, (args: Record<string, any>, ctx: AgentCtx) => Pr
     for (const s of ctx.mcpServers.slice(0, 4)) {
       const init = await api.mcpInitialize(s);
       const r = await api.mcpListTools(s, init.sessionId);
-      out.push(`${s.name}: ${r.tools?.map((tl) => tl.name).join(', ') || r.message}`);
+      const names = (r.tools ?? []).map((tl) => tl.name);
+      const shown = names.slice(0, 15).join(', ');
+      out.push(`${s.name}: ${shown || r.message}${names.length > 15 ? ` …และอีก ${names.length - 15} ตัว (เรียกผ่าน mcp_call_tool ได้ — แต่เครื่องมือ github_* ในตัวแอปทำได้ครบกว่า ให้ใช้ตัวนั้นก่อน)` : ''}`);
     }
     return out.join('\n');
   },

@@ -2,7 +2,7 @@
 
 <img src="assets/splash.png" alt="Haru AI banner" width="100%" />
 
-# 🐰 Haru AI v5.5
+# 🐰 Haru AI v5.5.1
 
 **ผู้ช่วย AI ส่วนตัวครบวงจรบนมือถือ — แชท AI · ทีม AI หลายโมเดลคุยกันเอง · เอเจนต์ · คลังคีย์ · ปลั๊กอิน · MCP · สตูดิโอภาพ · GitHub Studio**
 *All-in-one personal AI assistant for Android — AI chat · multi-model AI teams · agents · key vault · plugins · MCP · image studio · GitHub studio*
@@ -24,6 +24,7 @@
 - **หลายบทสนทนาไม่จำกัด** — จัดการได้ครบในลิ้นชัก: **กดค้างหรือปุ่ม 3 จุด** → เปลี่ยนชื่อ / ปักหมุดไว้บนสุด / เลือกหลายอันแล้วลบรวด / ส่งออกเป็นไฟล์ Markdown / ลบ (มีระบบยืนยันกันพลาด) พร้อม**ช่องค้นหาบทสนทนา** (ค้นจากชื่อและเนื้อหา) และแสดงวันที่/จำนวนข้อความใต้ชื่อ
 - **เลือกโมเดลง่าย ๆ** — ปุ่ม **Model ▾** ข้างล่างช่องพิมพ์ รวมทุกคีย์ที่ใส่ไว้ทั้งหมด + โหมดฟรีไม่ใช้คีย์ (Pollinations) พร้อมปุ่มดึงรายชื่อโมเดลอัตโนมัติและแคชไว้ในเครื่อง
 - **เมนูแนบไฟล์แบบ bottom sheet** — ถ่ายรูปจากกล้อง / รูปภาพ (ย่อรูปใหญ่อัตโนมัติก่อนส่ง ประหยัดเน็ต) / เอกสาร-ไฟล์ข้อความ (txt, md, โค้ด, PDF สำหรับ Gemini) / ไฟล์อะไรก็ได้
+- **กันโมเดลสับสน MCP กับเครื่องมือในตัว + ดู artifact ของ build ได้** — โมเดลจะไม่สรุปว่า "ทำไม่ได้" จากรายการเครื่องมือ MCP อีก (system prompt สั่งให้ใช้ github_* ในตัวแอปก่อนเสมอ ซึ่งทำได้ครบกว่า) และ mcp_list_tools ไม่ปล่อยรายชื่อ 52 ตัวกลบ context อีกต่อไป พร้อมเครื่องมือใหม่ github_list_artifacts ดูไฟล์ APK ที่ build เสร็จ
 - **ชุดเครื่องมือเอเจนต์ครบมืออาชีพ — ทำได้ครบทุกอย่างที่โมเดลเคยบ่นว่าทำไม่ได้** — เพิ่ม 8 เครื่องมือใหม่: สั่งรัน GitHub Actions จริง (กด build APK ได้เอง), ดูผล build ล่าสุด, ตรวจว่า build พังขั้นตอนไหน, สร้าง branch ใหม่, สร้าง Release พร้อม tag, ดูรายการ workflows, ค้น repo สาธารณะเป็นตัวอย่าง/เทมเพลต, และค้นข้อมูลจากเว็บ (DuckDuckGo + Wikipedia) — โมเดลสร้างเกม/แอปลง repo จนถึงปล่อย release ได้ครบวงจรในแชทเดียว
 - **พิมพ์ "อนุญาต" ในแชทแทนการกดปุ่มได้แล้ว** — ระหว่างเอเจนต์ขอใช้เครื่องมืออันตราย พิมพ์ "อนุญาต/ทำเลย/yes" เพื่ออนุมัติ หรือ "ไม่อนุญาต/ยกเลิก" เพื่อปฏิเสธในช่องพิมพ์ได้เลย ไม่ต้องงมหาปุ่ม modal อีก
 - **เอเจนต์เร็วขึ้นชัดเจน โดยฉลาดเท่าเดิมทุกประการ (Streaming Agent)** — เดิลูปเอเจนต์ค้าง "กำลังคิด..." เพราะไม่ได้สตรีม ตอนนี้ความคิดและตัวอักษรของโมเดลไหลสด ๆ ให้เห็นทันทีพร้อมตัวนับวินาที (ไม่ต้องลุยว่าค้างหรือเปล่า) และตัดขนาด context ที่บวมทุกรอบลง (ผลลัพธ์เครื่องมือ 2200→1400 ตัวอักษร, ประวัติ 10→6 ข้อความ) โมเดลอ่านน้อยลงในแต่ละรอบ คิดไวขึ้นจริง โดยไม่ลดคุณภาพการคิดของโมเดลแม้แต่น้อย — โมเดลยังคิดยาวได้เต็มที่เหมือนเดิม ถ้าผู้ให้บริการไหนไม่รองรับสตรีมจะตกลงโหมดเดิมให้อัตโนมัติไม่มีพัง
@@ -127,6 +128,7 @@
 - **Long messages/code auto-collapse into a "Text" chip** — tap to expand, keeping chats fast and lag-free
 - **tok/s speed readout** on every answer, cute "Haru is thinking..." dots, retry button when the network drops mid-answer, automatic trimming of old context in long chats
 - **Full run settings**: system instructions, temperature, top-p, max tokens, stop sequences, structured JSON output, thinking level, **Google Search grounding with clickable sources**, safety presets, auto text-to-speech
+- **No more MCP vs built-in tool confusion + build artifacts listing** — the model can no longer conclude "cannot do it" from the MCP tool list (the system prompt now orders built-in github_* tools first, which do all of it), mcp_list_tools no longer floods context with 52 names, plus a new github_list_artifacts tool to see built APK files
 - **Pro-grade complete agent toolset — everything the model used to complain it could not do** — 8 new tools: trigger GitHub Actions runs (build APKs for real), check recent build results, pinpoint which build step failed, create branches, create releases with tags, list workflows, search public repos for templates/examples, and web search (DuckDuckGo + Wikipedia) — the model can now build a game/app into a repo all the way to publishing a release in one chat
 - **Type "อนุญาต" (approve) in the chat instead of hunting for the button** — while a dangerous tool awaits approval you can type "อนุญาต/ทำเลย/yes" to approve or "ไม่อนุญาต/ยกเลิก" to deny right in the input box
 - **Noticeably faster agent, same full intelligence (Streaming Agent)** — the agent loop used to sit on "thinking..." without streaming; now the model's thoughts and words stream live with a seconds counter (always visible progress), and the bloated per-round context is trimmed (tool results 2200→1400 chars, history 10→6 messages) so each round is processed faster — zero reduction in the model's own reasoning depth; providers that cannot stream fall back to the old path automatically
