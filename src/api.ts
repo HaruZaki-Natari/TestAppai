@@ -441,6 +441,85 @@ export async function chatComplete(p: ChatParams): Promise<string> {
 
 // ----- Native function calling สำหรับ Haru Agent 2.0 (OpenAI-compatible) -----
 export interface ToolCallReq { id: string; type: 'function'; function?: { name?: string; arguments?: string } }
+
+// เวอร์ชันสตรีมของ chatToolsComplete — เห็นตัวอักษร/ความคิดไหลสด ๆ ระหว่างโมเดลทำงาน (ไม่ค้าง spinner)
+export async function chatToolsStream(
+  p: ChatParams,
+  tools: unknown[],
+  onText: (delta: string) => void,
+  onThought?: (delta: string) => void,
+): Promise<{ content: string; toolCalls: ToolCallReq[]; rawMessage: Record<string, unknown> }> {
+  const gen = p.gen ?? DEFAULT_GEN_PARAMS;
+  const base = (p.baseUrl || p.provider.baseUrl || '').replace(/\/+$/, '');
+  if (!base) throw new Error('ยังไม่ได้ตั้งค่า Base URL');
+  const body: Record<string, unknown> = {
+    model: p.model,
+    messages: p.messages,
+    ...(tools.length ? { tools, tool_choice: 'auto' } : {}),
+    temperature: Math.min(0.3, gen.temperature),
+    max_tokens: gen.maxTokens,
+    stream: true,
+  };
+  const res = await httpFetch(`${base}/chat/completions`, {
+    method: 'POST',
+    headers: { ...customHeaders(p.provider), 'Content-Type': 'application/json', Authorization: `Bearer ${p.key}` },
+    body: JSON.stringify(body),
+  }, 180000);
+  if (!res.ok) throw await errFromRes(res);
+  // บางผู้ให้บริการไม่สตรีมจริง (คืน JSON ก้อนเดียว) → อ่านแบบปกติแทน
+  const ct = res.headers.get('content-type') ?? '';
+  if (!res.body || ct.includes('application/json')) {
+    const j = await res.json();
+    const msg = (j.choices?.[0]?.message ?? {}) as Record<string, unknown>;
+    const content = typeof msg.content === 'string' ? msg.content : '';
+    if (content) onText(content);
+    return { content, toolCalls: (msg.tool_calls ?? []) as ToolCallReq[], rawMessage: msg };
+  }
+  // อ่าน SSE: สะสม content + tool_calls ที่มาทีละชิ้น (delta.tool_calls[].index)
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  let content = '';
+  const calls: { id: string; name: string; args: string }[] = [];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    const lines = buf.split('\n');
+    buf = lines.pop() ?? '';
+    for (const line of lines) {
+      const t = line.trim();
+      if (!t.startsWith('data:')) continue;
+      const data = t.slice(5).trim();
+      if (!data || data === '[DONE]') continue;
+      try {
+        const j = JSON.parse(data);
+        const delta = j.choices?.[0]?.delta ?? {};
+        const r = delta.reasoning_content ?? delta.reasoning ?? '';
+        if (r) onThought?.(r);
+        if (delta.content) { content += delta.content; onText(delta.content); }
+        if (Array.isArray(delta.tool_calls)) {
+          for (const tc of delta.tool_calls) {
+            const idx = typeof tc.index === 'number' ? tc.index : calls.length;
+            if (!calls[idx]) calls[idx] = { id: '', name: '', args: '' };
+            if (tc.id) calls[idx].id = tc.id;
+            if (tc.function?.name) calls[idx].name += tc.function.name;
+            if (tc.function?.arguments) calls[idx].args += tc.function.arguments;
+          }
+        }
+      } catch { /* บรรทัดไม่ใช่ JSON ข้ามไป */ }
+    }
+  }
+  const toolCalls: ToolCallReq[] = calls
+    .filter((c) => c && (c.name || c.args))
+    .map((c) => ({ id: c.id || 'call_' + Math.random().toString(36).slice(2, 10), type: 'function' as const, function: { name: c.name, arguments: c.args || '{}' } }));
+  const rawMessage: Record<string, unknown> = {
+    role: 'assistant',
+    content: content || null,
+    ...(toolCalls.length ? { tool_calls: toolCalls } : {}),
+  };
+  return { content, toolCalls, rawMessage };
+}
 export async function chatToolsComplete(
   p: ChatParams,
   tools: unknown[],
@@ -632,7 +711,7 @@ export async function mcpInitialize(s: Pick<McpServerEntry, 'url' | 'headers'>):
         jsonrpc: '2.0',
         id: 1,
         method: 'initialize',
-        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'Haru AI', version: '5.3.0' } },
+        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'Haru AI', version: '5.4.0' } },
       }),
     }, 20000);
     if (!res.ok) return { ok: false, message: `HTTP ${res.status} — เซิร์ฟเวอร์ตอบกลับผิดพลาด` };
