@@ -364,3 +364,55 @@ button { transition: transform 0.12s ease, filter 0.15s ease; }
 button:active:not(:disabled) { transform: scale(0.97); }
 .glass { transition: border-color 0.18s ease, transform 0.18s ease; }
 html { scroll-behavior: smooth; }
+
+/* ===== v4.4: เรนเดอร์ Markdown ในแชท ให้อ่านง่ายแบบแอป AI ชั้นนำ ===== */
+.md-body { font-size: inherit; line-height: 1.65; word-break: break-word; }
+.md-body > * + * { margin-top: 0.55em; }
+.md-body h1, .md-body h2, .md-body h3, .md-body h4 {
+  font-weight: 700;
+  line-height: 1.35;
+  margin-top: 0.9em;
+}
+.md-body h1 { font-size: 1.25em; }
+.md-body h2 { font-size: 1.15em; }
+.md-body h3 { font-size: 1.05em; }
+.md-body h4 { font-size: 1em; }
+.md-body strong { font-weight: 700; color: var(--text); }
+.md-body em { font-style: italic; opacity: 0.9; }
+.md-body ul, .md-body ol { padding-left: 1.4em; }
+.md-body ul { list-style: disc; }
+.md-body ol { list-style: decimal; }
+.md-body li { margin-top: 0.22em; }
+.md-body li::marker { color: var(--acc2); }
+.md-body code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.86em;
+  padding: 0.12em 0.4em;
+  border-radius: 6px;
+  background: rgba(127, 127, 127, 0.18);
+  border: 1px solid var(--border);
+}
+.md-body pre { overflow-x: auto; }
+.md-body pre code { background: transparent; border: none; padding: 0; font-size: 1em; }
+.md-body img { max-width: 100%; border-radius: 12px; }
+.md-body ul ul, .md-body ol ol, .md-body ul ol, .md-body ol ul { margin-top: 0.22em; }
+.md-body blockquote {
+  border-left: 3px solid var(--acc1);
+  padding: 0.2em 0 0.2em 0.9em;
+  opacity: 0.85;
+}
+.md-body a { color: var(--acc2); text-decoration: underline; text-underline-offset: 2px; }
+.md-body hr { border: none; border-top: 1px solid var(--border); margin: 0.8em 0; }
+.md-body table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9em;
+  display: block;
+  overflow-x: auto;
+}
+.md-body th, .md-body td {
+  border: 1px solid var(--border);
+  padding: 0.35em 0.7em;
+  text-align: left;
+}
+.md-body th { background: rgba(127, 127, 127, 0.12); font-weight: 600; }

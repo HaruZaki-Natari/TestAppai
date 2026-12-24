@@ -4,12 +4,15 @@
 // ข้อความยาวพับเป็นชิป Text, โชว์ token/วิ, บีบอัดรูปอัตโนมัติ, ส่งต่อเมื่อพลาด =====
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import {
   AlertCircle, BookOpen, Bot, Brain, Camera, Check, ChevronDown, CircleStop, Columns2, Copy,
-  Crown, Download, ExternalLink, Eye, FileJson, FileText, FolderOpen, Globe, Image as ImageIcon,
-  Info, Layers, MessageSquarePlus, MessageSquareText, Mic, Paperclip, Plug, RefreshCw, Settings2,
+  Crown, Download, ExternalLink, Eye, FileJson, FileText, FolderOpen, Globe, Hash, Image as ImageIcon,
+  Info, Layers, MessageSquarePlus, MessageSquareText, Mic, Paperclip, Pencil, Plug, RefreshCw, Settings2,
   Share2, SlidersHorizontal, Sparkles, Type, Volume2, VolumeX, Wrench, X, Zap,
 } from 'lucide-react';
+import { Highlight, themes } from 'prism-react-renderer';
 import type { AgentTraceLine, ChatMessage, CompareSide, GenParams, ProviderDef } from '../types';
 import { DEFAULT_GEN_PARAMS } from '../types';
 import { useVault, providerById, uid } from '../store';
@@ -81,6 +84,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
   const [connSheetOpen, setConnSheetOpen] = useState(false);
   const [attachSheetOpen, setAttachSheetOpen] = useState(false);
   const [lastFailedText, setLastFailedText] = useState('');
+  const [editTarget, setEditTarget] = useState<string | null>(null); // กำลังแก้ไขข้อความเก่า (แทนที่แล้วตอบใหม่)
   const fileRef = useRef<HTMLInputElement>(null);
   const camRef = useRef<HTMLInputElement>(null);
   const docRef = useRef<HTMLInputElement>(null);
@@ -261,6 +265,8 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     if (!text || busy || !conv) return;
     hapticTap();
     setLastFailedText('');
+    // อ่านบทสนทนาสด ๆ จาก store เสมอ (กันประวัติเก่าค้างตอน regenerate/แก้ไขข้อความ)
+    const cur = useVault.getState().conversations.find((c) => c.id === conv.id) ?? conv;
     if (conv.agentMode) return agentSend(text);
     if (!provider) { toast(t('เลือกผู้ให้บริการก่อน', 'Select a provider first'), 'error'); return; }
     if (compareOn) return compareSend(text);
@@ -268,6 +274,15 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     const model = conv.model.trim() || provider.models[0] || 'openai';
 
     if (!overrideText) setInput('');
+    let baseMessages = cur.messages;
+    if (!overrideText && editTarget) {
+      const idx = baseMessages.findIndex((m) => m.id === editTarget);
+      if (idx >= 0) {
+        baseMessages = baseMessages.slice(0, idx);
+        updateConversation(conv.id, { messages: baseMessages });
+      }
+      setEditTarget(null);
+    }
     const imgs = overrideText ? [] : [...attachments];
     const files = overrideText ? [] : [...pendingFiles];
     const pdf = overrideText ? null : pendingPdf;
@@ -284,7 +299,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
       ...(fileNames.length ? { fileNames } : {}),
     };
     pushConvMessage(conv.id, userMsg);
-    if (conv.messages.filter((m) => m.role === 'user').length === 0) {
+    if (baseMessages.filter((m) => m.role === 'user').length === 0) {
       updateConversation(conv.id, { title: text.slice(0, 40) });
     }
     const aiId = uid();
@@ -304,7 +319,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
       if (provider.keyless) useModel = 'qwen-coder';
     }
 
-    const history = trimHistory([...conv.messages, userMsg]
+    const history = trimHistory([...baseMessages, userMsg]
       .filter((m) => !m.error && m.content))
       .map((m, idx, arr) => {
         const isLast = idx === arr.length - 1;
@@ -345,9 +360,15 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     // ----- สตรีม + คำนวณความเร็ว token/วิ -----
     let acc = '';
     let flushed = '';
+    let accThought = '';
+    let flushedThought = '';
+    let realTokens = 0;
     const started = Date.now();
     const timer = window.setInterval(() => {
-      if (acc !== flushed) { flushed = acc; updateConvMessage(conv.id, aiId, { content: acc }); }
+      if (acc !== flushed || accThought !== flushedThought) {
+        flushed = acc; flushedThought = accThought;
+        updateConvMessage(conv.id, aiId, { content: acc, ...(accThought ? { thought: accThought } : {}) });
+      }
     }, 90);
     try {
       await chatStream(
@@ -355,11 +376,18 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
         (d) => { acc += d; },
         (g: Grounding[]) => updateConvMessage(conv.id, aiId, { groundings: g }),
         (usedModel: string) => updateConvMessage(conv.id, aiId, { model: usedModel }),
+        (th: string) => { accThought += th; },
+        (used: number) => { realTokens = used; },
       );
       window.clearInterval(timer);
       const secs = Math.max(0.5, (Date.now() - started) / 1000);
       const tps = Math.round(acc.length / 4 / secs * 10) / 10; // ประมาณ token = อักษร/4
-      updateConvMessage(conv.id, aiId, { content: acc.trim() || t('(ไม่มีข้อความตอบกลับ)', '(empty response)'), tps });
+      updateConvMessage(conv.id, aiId, {
+        content: acc.trim() || t('(ไม่มีข้อความตอบกลับ)', '(empty response)'),
+        tps,
+        ...(accThought ? { thought: accThought } : {}),
+        ...(realTokens ? { tokens: realTokens } : {}),
+      });
       bumpUsage(selectedKey?.id ?? 'free', acc.length);
       hapticOk();
       if (autoSpeak && acc.trim()) speakText(acc, lang === 'th' ? 'th-TH' : 'en-US');
@@ -587,6 +615,25 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busy]);
 
+  // แก้ไขข้อความเก่า: ดึงกลับมาที่ช่องพิมพ์ ส่งแล้วแทนที่ข้อความเดิม + ตอบใหม่
+  const startEdit = useCallback((id: string) => {
+    const st = useVault.getState();
+    const c = st.conversations.find((x) => x.id === st.activeConvId) ?? st.conversations[0];
+    const m = c?.messages.find((x) => x.id === id);
+    if (!m) return;
+    setEditTarget(id);
+    setInput(m.content);
+    window.setTimeout(() => inputRef.current?.focus(), 60);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // นับ token ทั้งแชท (ค่าจริงจาก API ถ้ามี นอกนั้นประมาณจากความยาว) แบบ AI Studio
+  const tokenTotal = useMemo(() => {
+    let n = 0;
+    for (const m of conv?.messages ?? []) n += m.tokens ?? Math.ceil((m.content?.length ?? 0) / 4);
+    return n;
+  }, [conv?.messages]);
+
   // ---------- เสียง: พูดแทนพิมพ์ ----------
   const micInput = async () => {
     if (listening) return;
@@ -608,6 +655,9 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     updateConversation(conv.id, { messages: msgs });
     setTimeout(() => send(lastUser.content), 50);
   };
+  const regenerateCb = useCallback(() => { regenerate(); },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [conv, busy]);
 
   const exportMd = () => {
     if (!conv) return;
@@ -693,6 +743,16 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     <div className="flex flex-col h-full gap-2 max-w-3xl mx-auto w-full">
       {/* ===== จอแชทเต็มจอ ===== */}
       <div className="relative flex-1 min-h-0">
+        {/* ตัวนับ token ของแชทนี้แบบ AI Studio */}
+        {tokenTotal > 0 && (
+          <div
+            className="absolute left-2 top-2 z-10 flex items-center gap-1 rounded-2xl px-2.5 py-1.5 text-[10px] font-mono"
+            style={{ background: 'color-mix(in srgb, var(--bg) 82%, transparent)', border: '1px solid var(--border)', color: tokenTotal > 24000 ? 'var(--warn)' : 'var(--text2)' }}
+            title={tokenTotal > 24000 ? t('แชทยาวแล้ว — ฮารุจะจำเฉพาะข้อความช่วงท้าย', 'Long chat — Haru only remembers the latest part') : t('จำนวน token ของแชทนี้ (ค่าจริงจาก API + ค่าประมาณ)', 'Tokens in this chat (real from API + estimate)')}
+          >
+            <Hash size={11} /> {tokenTotal.toLocaleString()} tokens
+          </div>
+        )}
         {/* ปุ่มลัดลอยมุมขวาบน (บางเฉียบ ไม่เกะกะ) */}
         <div className="absolute right-2 top-2 z-10 flex items-center gap-0.5 rounded-2xl px-1 py-0.5" style={{ background: 'color-mix(in srgb, var(--bg) 82%, transparent)', border: '1px solid var(--border)' }}>
           <button onClick={() => newConversation({ keyId: conv.keyId, model: conv.model, systemPrompt: conv.systemPrompt, params: conv.params, agentMode: conv.agentMode })} className="p-2 rounded-xl hover:bg-white/5 transition" title={t('แชทใหม่', 'New chat')}><MessageSquarePlus size={15} /></button>
@@ -731,6 +791,8 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
               onRetry={retryLast}
               onVote={voteCompare}
               onRemember={rememberMsg}
+              onEdit={startEdit}
+              onRegenerate={regenerateCb}
             />
           ))}
           <div ref={bottomRef} />
@@ -739,6 +801,13 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
 
       {/* ===== พื้นที่พิมพ์ ===== */}
       <div className="space-y-2">
+        {editTarget && (
+          <div className="flex items-center gap-2 text-[11px] glass rounded-xl px-3 py-2" style={{ color: 'var(--warn)' }}>
+            <Pencil size={12} className="shrink-0" />
+            <span className="min-w-0 flex-1">{t('กำลังแก้ไขข้อความเดิม — กดส่งเพื่อแทนที่ข้อความนี้แล้วให้ฮารุตอบใหม่', 'Editing an earlier message — send to replace it and re-answer')}</span>
+            <button onClick={() => { setEditTarget(null); setInput(''); }} className="shrink-0 p-0.5"><X size={13} /></button>
+          </div>
+        )}
         {(attachments.length > 0 || pendingFiles.length > 0 || pendingPdf) && (
           <div className="flex gap-2 flex-wrap items-center">
             {attachments.map((u, i) => (
@@ -1198,9 +1267,36 @@ function TraceLines({ trace }: { trace: AgentTraceLine[] }) {
 }
 
 // ---------- ข้อความ (พับข้อความยาวเป็นชิป Text + ความเร็ว token/วิ + ปุ่มส่งต่อเมื่อพลาด) ----------
-const MessageBubble = memo(function MessageBubble({ m, busy, isLast, retryText, onRetry, onVote, onRemember }: {
+function fmtTime(ts: number) {
+  try { return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); } catch { return ''; }
+}
+
+// กล่อง "ความคิดของโมเดล" พับเก็บได้แบบ AI Studio
+function ThoughtSection({ thought, live }: { thought: string; live: boolean }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const show = open || live;
+  return (
+    <div className="mb-2 rounded-xl overflow-hidden" style={{ border: '1px solid var(--border)', background: 'color-mix(in srgb, var(--bg) 55%, transparent)' }}>
+      <button onClick={() => setOpen(!open)} className="w-full flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] hover:bg-white/5 transition" style={{ color: 'var(--text2)' }}>
+        <Brain size={12} style={live ? { color: 'var(--acc1)' } : undefined} className={live ? 'animate-pulse shrink-0' : 'shrink-0'} />
+        <span className="font-medium shrink-0">{t('ความคิดของโมเดล (Thought)', 'Model thoughts')}</span>
+        <span className="opacity-60 truncate">{live ? t('กำลังคิด...', 'thinking...') : `· ${thought.length.toLocaleString()} ${t('ตัวอักษร', 'chars')}`}</span>
+        <ChevronDown size={12} className="ml-auto shrink-0" style={{ transform: show ? 'none' : 'rotate(-90deg)', transition: 'transform .15s ease' }} />
+      </button>
+      {show && (
+        <div className="px-3 pb-2.5 pt-1 text-[11.5px] whitespace-pre-wrap break-words leading-relaxed max-h-64 overflow-y-auto" style={{ color: 'var(--text2)' }}>
+          {thought}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const MessageBubble = memo(function MessageBubble({ m, busy, isLast, retryText, onRetry, onVote, onRemember, onEdit, onRegenerate }: {
   m: ChatMessage; busy: boolean; isLast: boolean; retryText: string;
   onRetry: (text: string) => void; onVote: (id: string, side: 'a' | 'b') => void; onRemember: (text: string) => void;
+  onEdit?: (id: string) => void; onRegenerate?: () => void;
 }) {
   const t = useT();
   const toast = useToast();
@@ -1241,6 +1337,16 @@ const MessageBubble = memo(function MessageBubble({ m, busy, isLast, retryText, 
             </>
           )}
           <div className="flex items-center gap-3 ml-auto mt-1.5 opacity-60">
+            <span className="text-[10px] font-mono">{fmtTime(m.ts)}</span>
+            {onEdit && !busy && (
+              <button
+                onClick={() => onEdit(m.id)}
+                className="hover:opacity-100 transition"
+                title={t('แก้ไขข้อความนี้แล้วถามใหม่', 'Edit this message and re-ask')}
+              >
+                <Pencil size={13} />
+              </button>
+            )}
             <button
               onClick={() => { copyText(m.content); hapticOk(); toast(t('คัดลอกข้อความแล้ว — ไปวางที่แชทอื่นได้เลย', 'Copied — paste it anywhere')); }}
               className="hover:opacity-100 transition"
@@ -1306,6 +1412,7 @@ const MessageBubble = memo(function MessageBubble({ m, busy, isLast, retryText, 
             <img src={m.imageUrl} alt="" className="rounded-xl max-w-full w-80" loading="lazy" />
           </a>
         )}
+        {m.thought && <ThoughtSection thought={m.thought} live={busy && !m.content} />}
         {m.content ? <RichContent text={m.content} /> : busy ? <TypingDots /> : null}
         {m.error && isLast && retryText && !busy && (
           <Btn small variant="soft" onClick={() => onRetry(retryText)} className="mt-2">
@@ -1333,6 +1440,7 @@ const MessageBubble = memo(function MessageBubble({ m, busy, isLast, retryText, 
         )}
         {!m.error && m.content && (
           <div className="flex items-center gap-2.5 mt-2 opacity-60 flex-wrap">
+            <span className="text-[10px] font-mono">{fmtTime(m.ts)}</span>
             <span className="text-[10px] font-mono truncate">{m.model}</span>
             {m.tps !== undefined && (
               <span className="text-[10px] font-mono" style={{ color: 'var(--acc2)' }}>{m.tps} tok/s</span>
@@ -1341,6 +1449,9 @@ const MessageBubble = memo(function MessageBubble({ m, busy, isLast, retryText, 
             <button onClick={() => { speakText(m.content, lang === 'th' ? 'th-TH' : 'en-US'); }} className="hover:opacity-100" title={t('อ่านออกเสียง', 'Read aloud')}><Volume2 size={13} /></button>
             <button onClick={async () => { const r = await shareAsImage(m.content); toast(r === 'shared' ? t('แชร์แล้ว', 'Shared') : t('บันทึกเป็นรูปภาพแล้ว', 'Saved as image')); }} className="hover:opacity-100" title={t('แชร์เป็นการ์ดรูปภาพ', 'Share as image card')}><Share2 size={13} /></button>
             <button onClick={() => onRemember(m.content.slice(0, 200))} className="hover:opacity-100" title={t('ให้ฮารุจำข้อความนี้', 'Let Haru remember this')}><Brain size={13} /></button>
+            {onRegenerate && isLast && !busy && !m.error && (
+              <button onClick={onRegenerate} className="hover:opacity-100" title={t('สร้างคำตอบใหม่', 'Regenerate')}><RefreshCw size={13} /></button>
+            )}
           </div>
         )}
       </div>
@@ -1363,7 +1474,7 @@ function TypingDots() {
   );
 }
 
-const RichContent = memo(function RichContent({ text }: { text: string }) {
+export const RichContent = memo(function RichContent({ text }: { text: string }) {
   const parts = useMemo(() => {
     const out: { type: 'text' | 'code'; lang?: string; content: string }[] = [];
     const regex = /```(\w*)\n?([\s\S]*?)```/g;
@@ -1382,7 +1493,20 @@ const RichContent = memo(function RichContent({ text }: { text: string }) {
     <div className="space-y-2">
       {parts.map((p, i) =>
         p.type === 'text' ? (
-          <div key={i} className="whitespace-pre-wrap break-words">{p.content}</div>
+          p.content.trim() ? (
+            <div key={i} className="md-body">
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                components={{
+                  a: ({ href, children }) => (
+                    <a href={href} target="_blank" rel="noreferrer">{children}</a>
+                  ),
+                }}
+              >
+                {p.content}
+              </ReactMarkdown>
+            </div>
+          ) : null
         ) : (
           <CodeBlock key={i} lang={p.lang ?? ''} code={p.content} />
         ),
@@ -1391,34 +1515,73 @@ const RichContent = memo(function RichContent({ text }: { text: string }) {
   );
 });
 
+// แปลงชื่อภาษาที่ AI ใช้ → ภาษาที่ prism รู้จัก (ไฮไลต์สีได้)
+const PRISM_LANG: Record<string, string> = {
+  js: 'javascript', javascript: 'javascript', jsx: 'jsx', ts: 'typescript', typescript: 'typescript', tsx: 'tsx',
+  py: 'python', python: 'python', go: 'go', rust: 'rust', rs: 'rust', c: 'c', cpp: 'cpp', 'c++': 'cpp',
+  json: 'json', sql: 'sql', yaml: 'yaml', yml: 'yaml', md: 'markdown', markdown: 'markdown', css: 'css',
+  html: 'markup', htm: 'markup', xml: 'markup', svg: 'markup', swift: 'swift', kotlin: 'kotlin', kt: 'kotlin',
+  graphql: 'graphql',
+};
+const EXT_MAP: Record<string, string> = {
+  javascript: 'js', typescript: 'ts', python: 'py', markup: 'html', markdown: 'md', rust: 'rs', kotlin: 'kt', yaml: 'yml',
+};
+
 export function CodeBlock({ lang, code }: { lang: string; code: string }) {
   const t = useT();
   const toast = useToast();
   const [preview, setPreview] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const isHtml = /^(html?|svg)$/i.test(lang) || /^\s*<(!doctype|html|svg)/i.test(code);
   const isMd = lang.toLowerCase() === 'markdown' || lang.toLowerCase() === 'md';
+  const prismLang = PRISM_LANG[lang.toLowerCase()] ?? '';
+  const ext = EXT_MAP[prismLang] ?? (lang.toLowerCase().replace(/[^a-z0-9]/g, '') || 'txt');
+  const lineCount = code.split('\n').length;
 
   return (
     <div className="rounded-xl overflow-hidden" style={{ border: '1px solid var(--border)' }}>
-      <div className="flex items-center gap-1.5 px-3 py-1.5 text-[10px]" style={{ background: 'rgba(127,127,127,0.12)' }}>
-        <MessageSquareText size={11} />
-        <span className="font-mono flex-1">{lang || 'code'}</span>
-        {isHtml && (
-          <button onClick={() => setPreview(!preview)} className="px-2 py-0.5 rounded-md hover:bg-white/10 transition">
+      {/* แถบหัวบล็อกแบบ AI Studio: ภาษา + จำนวนบรรทัด + คัดลอก/ดาวน์โหลด/พับเก็บ */}
+      <div className="flex items-center gap-1 px-3 py-1.5 text-[10px]" style={{ background: 'rgba(127,127,127,0.12)' }}>
+        <span className="font-mono flex items-center gap-1.5 flex-1 min-w-0" style={{ color: 'var(--text2)' }}>
+          <MessageSquareText size={11} className="shrink-0" />
+          <span className="font-semibold truncate">{lang || 'code'}</span>
+          {lineCount > 1 && <span className="opacity-60 shrink-0">· {lineCount} {t('บรรทัด', 'lines')}</span>}
+        </span>
+        {isHtml && !collapsed && (
+          <button onClick={() => setPreview(!preview)} className="px-2 py-0.5 rounded-md hover:bg-white/10 transition shrink-0">
             {preview ? t('ซ่อนพรีวิว', 'Hide preview') : t('พรีวิว', 'Preview')}
           </button>
         )}
-        <button onClick={async () => { const ok = await copyText(code); toast(ok ? t('คัดลอกโค้ดแล้ว', 'Code copied') : 'copy failed', ok ? 'success' : 'error'); }} className="px-2 py-0.5 rounded-md hover:bg-white/10 transition flex items-center gap-1">
-          <Copy size={10} /> {t('คัดลอก', 'Copy')}
+        <button onClick={async () => { const ok = await copyText(code); toast(ok ? t('คัดลอกโค้ดแล้ว', 'Code copied') : 'copy failed', ok ? 'success' : 'error'); }} className="p-1.5 rounded-md hover:bg-white/10 transition shrink-0" title={t('คัดลอกโค้ด', 'Copy code')}>
+          <Copy size={12} />
         </button>
-        <button onClick={() => downloadFile(`code.${lang || 'txt'}`, code, 'text/plain')} className="px-2 py-0.5 rounded-md hover:bg-white/10 transition">
-          <Download size={10} />
+        <button onClick={() => downloadFile(`code.${ext}`, code, 'text/plain')} className="p-1.5 rounded-md hover:bg-white/10 transition shrink-0" title={t('ดาวน์โหลดไฟล์โค้ด', 'Download code')}>
+          <Download size={12} />
+        </button>
+        <button onClick={() => setCollapsed(!collapsed)} className="p-1.5 rounded-md hover:bg-white/10 transition shrink-0" title={collapsed ? t('กางโค้ดออก', 'Expand code') : t('พับเก็บโค้ด', 'Collapse code')}>
+          <ChevronDown size={13} style={{ transform: collapsed ? 'rotate(-90deg)' : 'none', transition: 'transform .15s ease' }} />
         </button>
       </div>
-      {preview && isHtml ? (
-        <iframe title="preview" srcDoc={isMd ? undefined : code} sandbox="allow-scripts" className="w-full h-64 bg-white" />
-      ) : (
-        <pre className="text-[11px] font-mono p-3 overflow-x-auto leading-relaxed whitespace-pre">{code}</pre>
+      {!collapsed && (
+        preview && isHtml ? (
+          <iframe title="preview" srcDoc={isMd ? undefined : code} sandbox="allow-scripts" className="w-full h-64 bg-white" />
+        ) : prismLang ? (
+          <Highlight theme={{ ...themes.nightOwl, plain: { ...themes.nightOwl.plain, backgroundColor: 'transparent' } }} code={code} language={prismLang}>
+            {({ style, tokens, getLineProps, getTokenProps }) => (
+              <pre className="text-[11.5px] font-mono p-3 overflow-x-auto leading-relaxed whitespace-pre" style={{ ...style, background: 'transparent' }}>
+                {tokens.map((line, i) => (
+                  <div key={i} {...getLineProps({ line })}>
+                    {line.map((token, key) => (
+                      <span key={key} {...getTokenProps({ token })} />
+                    ))}
+                  </div>
+                ))}
+              </pre>
+            )}
+          </Highlight>
+        ) : (
+          <pre className="text-[11.5px] font-mono p-3 overflow-x-auto leading-relaxed whitespace-pre">{code}</pre>
+        )
       )}
     </div>
   );

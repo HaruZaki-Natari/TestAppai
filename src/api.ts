@@ -118,6 +118,8 @@ export async function chatStream(
   onDelta: (t: string) => void,
   onGroundings?: (g: Grounding[]) => void,
   onModel?: (model: string) => void,
+  onThought?: (t: string) => void,
+  onUsage?: (tokens: number) => void,
 ): Promise<string> {
   const gen = p.gen ?? DEFAULT_GEN_PARAMS;
   const base = (p.baseUrl || p.provider.baseUrl || '').replace(/\/+$/, '');
@@ -199,7 +201,10 @@ export async function chatStream(
     }, 180000);
     if (!res.ok) throw await errFromRes(res);
     const j = await res.json();
+    const thinkText = (j.content ?? []).filter((c: { type?: string }) => c.type === 'thinking').map((c: { thinking?: string }) => c.thinking ?? '').join('');
+    if (thinkText) onThought?.(thinkText);
     const text = (j.content ?? []).filter((c: { type?: string }) => c.type !== 'thinking').map((c: { text?: string }) => c.text ?? '').join('');
+    if (j.usage && onUsage) onUsage((j.usage.input_tokens ?? 0) + (j.usage.output_tokens ?? 0));
     onDelta(text);
     return text;
   }
@@ -233,33 +238,92 @@ export async function chatStream(
     if (gen.thinking !== 'default') {
       generationConfig.thinkingConfig = {
         thinkingBudget: gen.thinking === 'low' ? 1024 : gen.thinking === 'medium' ? 8192 : 24576,
+        includeThoughts: true, // ขอสรุปความคิดของโมเดลมาโชว์แบบ AI Studio
       };
     }
     const body: Record<string, unknown> = { contents, generationConfig };
     if (sys) body.systemInstruction = { parts: [{ text: sys }] };
     if (gen.groundSearch) body.tools = [{ google_search: {} }];
     if (gen.safety !== 'default') body.safetySettings = safetyMap(gen.safety);
-    const res = await httpFetch(
-      `${base}/v1beta/models/${encodeURIComponent(p.model)}:generateContent?key=${encodeURIComponent(p.key)}`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
-      180000,
-    );
-    if (!res.ok) throw await errFromRes(res);
-    const j = await res.json();
-    const text = (j.candidates?.[0]?.content?.parts ?? [])
-      .filter((x: { thought?: boolean }) => !x.thought)
-      .map((x: { text?: string }) => x.text ?? '')
-      .join('');
-    const chunks = j.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
-    const groundings: Grounding[] = chunks
-      .map((c: { web?: { uri?: string; title?: string }; retrievedContext?: { uri?: string; title?: string } }) => ({
-        title: c.web?.title ?? c.retrievedContext?.title ?? '',
-        uri: c.web?.uri ?? c.retrievedContext?.uri ?? '',
-      }))
-      .filter((g: Grounding) => g.uri);
-    if (groundings.length && onGroundings) onGroundings(groundings);
-    onDelta(text);
-    return text;
+    const collectGroundings = (chunks: { web?: { uri?: string; title?: string }; retrievedContext?: { uri?: string; title?: string } }[]): Grounding[] =>
+      chunks
+        .map((c) => ({
+          title: c.web?.title ?? c.retrievedContext?.title ?? '',
+          uri: c.web?.uri ?? c.retrievedContext?.uri ?? '',
+        }))
+        .filter((g: Grounding) => g.uri);
+
+    // ----- สตรีมจริงทีละ token แบบ AI Studio (SSE) + ความคิด + จำนวน token จริง -----
+    let streamedText = '';
+    const streamGroundings: Grounding[] = [];
+    try {
+      const sres = await httpFetch(
+        `${base}/v1beta/models/${encodeURIComponent(p.model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(p.key)}`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+        180000,
+      );
+      if (!sres.ok) throw await errFromRes(sres);
+      const reader = sres.body?.getReader();
+      if (!reader) throw new Error('สตรีมข้อมูลไม่สำเร็จ');
+      const decoder = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split('\n');
+        buf = lines.pop() ?? '';
+        for (const line of lines) {
+          const t = line.trim();
+          if (!t.startsWith('data:')) continue;
+          const data = t.slice(5).trim();
+          if (!data) continue;
+          try {
+            const j = JSON.parse(data);
+            for (const part of j.candidates?.[0]?.content?.parts ?? []) {
+              const tx: string = part.text ?? '';
+              if (!tx) continue;
+              if (part.thought) onThought?.(tx);
+              else { streamedText += tx; onDelta(tx); }
+            }
+            const chunks = j.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
+            if (chunks.length) streamGroundings.push(...collectGroundings(chunks));
+            if (j.usageMetadata?.totalTokenCount && onUsage) onUsage(j.usageMetadata.totalTokenCount);
+          } catch { /* ข้ามบรรทัดที่ไม่ใช่ JSON */ }
+        }
+      }
+      if (streamedText) {
+        if (streamGroundings.length && onGroundings) onGroundings(streamGroundings);
+        return streamedText;
+      }
+      throw new Error('empty stream');
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') throw e;
+      if (streamedText) { // สตรีมไปแล้วบางส่วน — ส่งเท่าที่ได้ ไม่ยิงซ้ำ
+        if (streamGroundings.length && onGroundings) onGroundings(streamGroundings);
+        return streamedText;
+      }
+      // โมเดล/คีย์นี้ไม่รองรับ SSE → ใช้แบบไม่สตรีมแทน (ได้ความคิด+token ครบเหมือนกัน)
+      const res = await httpFetch(
+        `${base}/v1beta/models/${encodeURIComponent(p.model)}:generateContent?key=${encodeURIComponent(p.key)}`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+        180000,
+      );
+      if (!res.ok) throw await errFromRes(res);
+      const j = await res.json();
+      const parts = j.candidates?.[0]?.content?.parts ?? [];
+      const thoughtText = parts.filter((x: { thought?: boolean }) => x.thought).map((x: { text?: string }) => x.text ?? '').join('');
+      if (thoughtText) onThought?.(thoughtText);
+      const text = parts
+        .filter((x: { thought?: boolean }) => !x.thought)
+        .map((x: { text?: string }) => x.text ?? '')
+        .join('');
+      const groundings2 = collectGroundings(j.candidates?.[0]?.groundingMetadata?.groundingChunks ?? []);
+      if (groundings2.length && onGroundings) onGroundings(groundings2);
+      if (j.usageMetadata?.totalTokenCount && onUsage) onUsage(j.usageMetadata.totalTokenCount);
+      onDelta(text);
+      return text;
+    }
   }
 
   // ----- OpenAI-compatible (OpenAI, Groq, OpenRouter, DeepSeek, ...) -----
@@ -284,14 +348,17 @@ export async function chatStream(
   const ct = res.headers.get('content-type') ?? '';
   if (ct.includes('application/json')) {
     const j = await res.json();
+    const reasoning = j.choices?.[0]?.message?.reasoning_content ?? j.choices?.[0]?.message?.reasoning ?? '';
+    if (reasoning) onThought?.(reasoning);
     const text = j.choices?.[0]?.message?.content ?? '';
+    if (j.usage?.total_tokens && onUsage) onUsage(j.usage.total_tokens);
     onDelta(text);
     return text;
   }
-  return readOpenAISse(res, onDelta);
+  return readOpenAISse(res, onDelta, onThought, onUsage);
 }
 
-async function readOpenAISse(res: Response, onDelta: (t: string) => void): Promise<string> {
+async function readOpenAISse(res: Response, onDelta: (t: string) => void, onThought?: (t: string) => void, onUsage?: (n: number) => void): Promise<string> {
   const reader = res.body?.getReader();
   if (!reader) throw new Error('สตรีมข้อมูลไม่สำเร็จ');
   const decoder = new TextDecoder();
@@ -310,11 +377,14 @@ async function readOpenAISse(res: Response, onDelta: (t: string) => void): Promi
       if (!data || data === '[DONE]') continue;
       try {
         const j = JSON.parse(data);
+        const r = j.choices?.[0]?.delta?.reasoning_content ?? j.choices?.[0]?.delta?.reasoning ?? '';
+        if (r && onThought) onThought(r);
         const d = j.choices?.[0]?.delta?.content ?? '';
         if (d) {
           full += d;
           onDelta(d);
         }
+        if (j.usage?.total_tokens && onUsage) onUsage(j.usage.total_tokens);
       } catch { /* ข้ามบรรทัดที่ไม่ใช่ JSON */ }
     }
   }
@@ -484,7 +554,7 @@ export async function mcpInitialize(s: Pick<McpServerEntry, 'url' | 'headers'>):
         jsonrpc: '2.0',
         id: 1,
         method: 'initialize',
-        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'Haru AI', version: '4.3.0' } },
+        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'Haru AI', version: '4.5.0' } },
       }),
     }, 20000);
     if (!res.ok) return { ok: false, message: `HTTP ${res.status} — เซิร์ฟเวอร์ตอบกลับผิดพลาด` };

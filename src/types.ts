@@ -149,6 +149,8 @@ export interface ChatMessage {
   compare?: CompareData; // ผลเทียบ 2 โมเดล
   agentTrace?: AgentTraceLine[]; // สถานะระหว่างทำงานของเอเจนต์ (แสดงในหน้าแชท)
   tps?: number; // ความเร็วในการตอบ (token/วินาที โดยประมาณ)
+  thought?: string; // ความคิดของโมเดล (Thinking) — พับเก็บได้แบบ AI Studio
+  tokens?: number; // จำนวน token จริงจาก API (ถ้ามี) ใช้นับรวมทั้งแชท
 }
 
 // ===== พารามิเตอร์แบบ AI Studio =====
