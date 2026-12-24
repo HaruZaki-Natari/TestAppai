@@ -27,6 +27,7 @@ export interface OpenAIAgentOptions {
   approve?: (toolName: string, argsJson: string) => Promise<boolean>;
   autoApproveTools?: string[];
   signal?: AbortSignal;
+  forceWork?: boolean; // ผู้ใช้สั่ง "ลงมือทำ" — ถ้ารอบแรกโมเดลตอบลอยไม่เรียกเครื่องมือ จะบังคับรอบถัดไป (tool_choice: required)
 }
 
 export interface OpenAIAgentResult {
@@ -57,6 +58,8 @@ export async function runOpenAIAgentLoop(opts: OpenAIAgentOptions): Promise<Open
   let lastErrSig = '';
   let sameErrCount = 0;
   let emptyRetry = 0;
+  let workNudged = false;
+  let nextToolChoice: 'auto' | 'required' = 'auto';
 
   // บังคับสรุปรอบสุดท้าย "แบบไม่ส่งเครื่องมือ" — วิธีที่ชัวร์สุดตามงานวิจัย (บางโมเดลตอบว่างถ้าส่ง tool_choice:none แต่ถ้าไม่ส่ง tools เลยจะตอบเป็นข้อความเสมอ)
   const forcedSummary = async (): Promise<string> => {
@@ -112,17 +115,32 @@ export async function runOpenAIAgentLoop(opts: OpenAIAgentOptions): Promise<Open
         tools,
         (d) => { liveText += d; pushLive(); },
         (d) => { liveThought += d; pushLive(); },
+        nextToolChoice,
       );
     } catch (e) {
       const msg = (e as Error).message;
       if (/429|rate limit|quota|โควตา/i.test(msg)) throw e; // ลิมิตจริง → ให้ flow หลักจัดการ
-      // ผู้ให้บริการไม่รองรับสตรีมกับ tools → ตกไปแบบไม่สตรีมเงียบ ๆ (งานต้องไม่พัง)
-      r = await chatToolsComplete(callParams, tools);
+      // ไม่รองรับสตรีมหรือ tool_choice บางแบบ → ตกไปโหมดปลอดภัยเงียบ ๆ (งานต้องไม่พัง)
+      try {
+        r = await chatToolsComplete(callParams, tools, nextToolChoice);
+      } catch {
+        r = await chatToolsComplete(callParams, tools, 'auto');
+      }
     }
+    nextToolChoice = 'auto';
 
     // ไม่มี tool call → ควรเป็นคำตอบสุดท้าย
     if (!r.toolCalls.length) {
       const answer = (r.content ?? '').trim();
+      // ----- Work mode: ผู้ใช้สั่งให้ลงมือทำจริง แต่โมเดลตอบลอยไม่ยอมเรียกเครื่องมือ → บังคับรอบถัดไป -----
+      if (opts.forceWork && !workNudged && step < maxSteps && tools.length) {
+        workNudged = true;
+        messages.push({ role: 'assistant', content: answer || '(ไม่มีข้อความ)' });
+        messages.push({ role: 'user', content: 'อย่าเพิ่งตอบเป็นข้อความอย่างเดียว — ผู้ใช้สั่งให้ลงมือทำจริง ให้เรียกเครื่องมือที่เหมาะสมเดี๋ยวนี้ (เช่น github_write_file) และห้ามพูดว่าทำแล้วทั้งที่ยังไม่ได้เรียกเครื่องมือ' });
+        nextToolChoice = 'required'; // บังคับเรียกเครื่องมืออย่างน้อย 1 ตัว
+        emit({ kind: 'status', text: 'สั่งงานลงมือจริง — กำลังบังคับให้เรียกเครื่องมือ...' });
+        continue;
+      }
       if (answer) {
         emit({ kind: 'answer', text: answer });
         return { answer, steps: step, stopped: false };

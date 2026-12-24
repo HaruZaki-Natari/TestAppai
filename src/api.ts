@@ -448,6 +448,7 @@ export async function chatToolsStream(
   tools: unknown[],
   onText: (delta: string) => void,
   onThought?: (delta: string) => void,
+  toolChoice: 'auto' | 'required' = 'auto',
 ): Promise<{ content: string; toolCalls: ToolCallReq[]; rawMessage: Record<string, unknown> }> {
   const gen = p.gen ?? DEFAULT_GEN_PARAMS;
   const base = (p.baseUrl || p.provider.baseUrl || '').replace(/\/+$/, '');
@@ -455,7 +456,7 @@ export async function chatToolsStream(
   const body: Record<string, unknown> = {
     model: p.model,
     messages: p.messages,
-    ...(tools.length ? { tools, tool_choice: 'auto' } : {}),
+    ...(tools.length ? { tools, tool_choice: toolChoice } : {}),
     temperature: Math.min(0.3, gen.temperature),
     max_tokens: gen.maxTokens,
     stream: true,
@@ -523,6 +524,7 @@ export async function chatToolsStream(
 export async function chatToolsComplete(
   p: ChatParams,
   tools: unknown[],
+  toolChoice: 'auto' | 'required' = 'auto',
 ): Promise<{ content: string; toolCalls: ToolCallReq[]; rawMessage: Record<string, unknown> }> {
   const gen = p.gen ?? DEFAULT_GEN_PARAMS;
   const base = (p.baseUrl || p.provider.baseUrl || '').replace(/\/+$/, '');
@@ -530,7 +532,7 @@ export async function chatToolsComplete(
   const body: Record<string, unknown> = {
     model: p.model,
     messages: p.messages,
-    ...(tools.length ? { tools, tool_choice: 'auto' } : {}), // อาเรย์ว่าง = ไม่ส่ง tools เลย → โมเดลต้องตอบเป็นข้อความ (ใช้ตอนบังคับสรุป)
+    ...(tools.length ? { tools, tool_choice: toolChoice } : {}), // อาเรย์ว่าง = ไม่ส่ง tools เลย → โมเดลต้องตอบเป็นข้อความ (ใช้ตอนบังคับสรุป)
     temperature: Math.min(0.3, gen.temperature), // ต่ำเพื่อความแม่นยำในการเรียกเครื่องมือ
     max_tokens: gen.maxTokens,
   };
@@ -595,6 +597,43 @@ export const ghListRuns = (token: string, owner: string, repo: string) =>
   ghGet(`/repos/${owner}/${repo}/actions/runs?per_page=6`, token);
 export const ghRunJobs = (token: string, owner: string, repo: string, runId: string) =>
   ghGet(`/repos/${owner}/${repo}/actions/runs/${runId}/jobs?per_page=10`, token);
+// ----- ตรวจสิทธิ์ token + OAuth Device Flow แบบแอพอื่น (v5.6.0 — ไม่ต้องใช้ client_secret) -----
+export async function ghTokenInfo(token: string): Promise<{ login: string; scopes: string | null; canWrite: boolean }> {
+  const res = await httpFetch('https://api.github.com/user', {
+    headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}` },
+  }, 20000);
+  if (!res.ok) throw await errFromRes(res);
+  const j = await res.json();
+  const scopes = res.headers.get('x-oauth-scopes'); // classic token จะส่ง header นี้มา / fine-grained ไม่ส่ง (null)
+  const canWrite = scopes === null ? true : /(^|,\s*)repo(,|$)/.test(scopes);
+  return { login: j.login ?? '', scopes, canWrite };
+}
+export async function ghDeviceStart(clientId: string): Promise<{ device_code: string; user_code: string; verification_uri: string; interval: number }> {
+  const res = await httpFetch('https://github.com/login/device/code', {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ client_id: clientId, scope: 'repo workflow' }),
+  }, 20000);
+  if (!res.ok) throw await errFromRes(res);
+  const j = await res.json();
+  if (!j.device_code) throw new Error(j.error_description ?? j.error ?? 'เริ่ม Device Flow ไม่สำเร็จ');
+  return { device_code: j.device_code, user_code: j.user_code, verification_uri: j.verification_uri ?? 'https://github.com/login/device', interval: j.interval ?? 5 };
+}
+export async function ghDevicePoll(clientId: string, deviceCode: string): Promise<{ token?: string; pending?: boolean; error?: string }> {
+  const res = await httpFetch('https://github.com/login/oauth/access_token', {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ client_id: clientId, device_code: deviceCode, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }),
+  }, 20000);
+  const j = await res.json();
+  if (j.access_token) return { token: j.access_token };
+  if (j.error === 'authorization_pending' || j.error === 'slow_down') return { pending: true };
+  if (j.error === 'expired_token') return { error: 'รหัสหมดอายุ (15 นาที) — กดเริ่มเชื่อมต่อใหม่ได้เลย' };
+  if (j.error === 'access_denied') return { error: 'การอนุญาตถูกยกเลิก' };
+  if (j.error === 'device_flow_disabled') return { error: 'ยังไม่ได้เปิด Enable Device Flow ในหน้าตั้งค่า OAuth App' };
+  if (j.error === 'incorrect_client_credentials') return { error: 'Client ID ไม่ถูกต้อง — ตรวจอีกครั้ง' };
+  return { error: j.error_description ?? j.error ?? 'ไม่ทราบสาเหตุ' };
+}
 export const ghListArtifacts = (token: string, owner: string, repo: string) =>
   ghGet(`/repos/${owner}/${repo}/actions/artifacts?per_page=8`, token);
 export const ghCreateRelease = (token: string, owner: string, repo: string, tag: string, name: string, body?: string) =>
@@ -742,7 +781,7 @@ export async function mcpInitialize(s: Pick<McpServerEntry, 'url' | 'headers'>):
         jsonrpc: '2.0',
         id: 1,
         method: 'initialize',
-        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'Haru AI', version: '5.5.1' } },
+        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'Haru AI', version: '5.6.0' } },
       }),
     }, 20000);
     if (!res.ok) return { ok: false, message: `HTTP ${res.status} — เซิร์ฟเวอร์ตอบกลับผิดพลาด` };

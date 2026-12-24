@@ -39,6 +39,9 @@ function resolveRepoTarget(args: Record<string, any>, ctx: AgentCtx): { owner: s
 // แปลง error 404 เป็นข้อความภาษาคน + แนบรายชื่อ repo จริงให้โมเดลแก้ตัวเองได้
 async function ghFriendlyError(e: unknown, token?: string): Promise<string> {
   const msg = (e as Error).message;
+  if (/403|forbidden|resource not accessible/i.test(msg)) {
+    return 'Tool error: HTTP 403 — token ไม่มีสิทธิ์ทำสิ่งนี้ (ต้องมีสิทธิ์ repo + workflow) — ให้ผู้ใช้เปิดหน้าปลั๊กอิน → การ์ด GitHub → กดปุ่ม "ตรวจสิทธิ์ token" แล้วสร้าง token ใหม่จากปุ่ม "สร้าง Token สิทธิ์ครบ" หรือ "เชื่อมต่อแบบเด้งหน้าอนุญาต" แล้ววาง token ใหม่';
+  }
   if (!/404|Not Found/i.test(msg)) return 'Tool error: ' + msg;
   let hint = 'HTTP 404 — ไม่พบ repo/ไฟล์ที่ขอ (ชื่ออาจสะกดผิด หรือ repo ว่างเปล่ายังไม่มี commit แรก)';
   if (token) {
