@@ -118,6 +118,8 @@ export interface Settings {
   themePicked: boolean; // เคยเลือกธีมตอนเข้าแอปครั้งแรกหรือยัง
   googleClientId: string; // OAuth Client ID (ถ้ามี) สำหรับซิงก์ Google Drive
   userEmail: string; // อีเมลที่ล็อกอิน (แสดงสถานะ)
+  profileName: string; // ชื่อที่แสดงของโปรไฟล์บัญชี (ว่าง = ยังไม่ล็อกอิน)
+  profileEmail: string; // อีเมลบัญชี Google
   lastBackupAt: number; // สำรองข้อมูลล่าสุดเมื่อไหร่
 }
 

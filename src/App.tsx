@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Bot, Blocks, Check, Download, Github, Image as ImageIcon, KeyRound, LayoutDashboard, Lock,
   Menu, MessageSquarePlus, MessagesSquare, MoreHorizontal, Network, Pencil, Pin, Search as SearchIcon,
-  Settings as SettingsIcon, Sun, Moon, Trash2, UsersRound, X,
+  Settings as SettingsIcon, Sun, Moon, Trash2, UserCircle2, UsersRound, X,
 } from 'lucide-react';
 import { useVault, uid } from './store';
 import { useT } from './i18n';
@@ -16,6 +16,7 @@ import LockScreen from './components/LockScreen';
 import StarField from './components/StarField';
 import MascotBuddy from './components/MascotBuddy';
 import ThemePicker from './components/ThemePicker';
+import AccountSheet, { GoogleG } from './components/AccountSheet';
 import type { Conversation } from './types';
 
 // โหลดหน้าแบบ lazy — เปิดแอปเร็วขึ้นมาก
@@ -269,6 +270,7 @@ export default function App() {
   const t = useT();
   const [page, setPage] = useState<PageId>('chat'); // แชทเป็นหน้าหลัก เปิดมาเจอฮารุเลย
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -398,7 +400,7 @@ export default function App() {
                       <img src="./img/app-icon.png" alt="" className="w-9 h-9 rounded-[30%]" />
                       <div className="min-w-0 flex-1">
                         <div className="font-bold grad-text leading-tight">Haru AI</div>
-                        <div className="text-[10px]" style={{ color: 'var(--text2)' }}>v4.1.1 · {t('ผู้ช่วย AI ส่วนตัว', 'Personal AI')}</div>
+                        <div className="text-[10px]" style={{ color: 'var(--text2)' }}>v4.2.0 · {t('ผู้ช่วย AI ส่วนตัว', 'Personal AI')}</div>
                       </div>
                       <button onClick={() => setDrawerOpen(false)} className="p-2 rounded-xl hover:bg-white/5 transition"><X size={16} /></button>
                     </div>
@@ -441,21 +443,37 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* ท้ายลิ้นชัก: ฮารุ + ปุ่มลัด */}
-                    <div className="px-4 py-3 flex items-center gap-2" style={{ borderTop: '1px solid var(--border)' }}>
-                      <img src="./img/mascot-idle.png" alt="" className="haru-sprite w-9 h-9 object-contain" />
-                      <div className="flex-1 min-w-0 text-[10px] leading-tight" style={{ color: 'var(--text2)' }}>
-                        {t('ฮารุพร้อมช่วยเสมอ', 'Haru is always here')}
-                      </div>
+                    {/* ท้ายลิ้นชัก: บัญชี/ล็อกอิน Google + ภาษา + ล็อกแอป */}
+                    <div className="px-3 py-3 flex items-center gap-2" style={{ borderTop: '1px solid var(--border)' }}>
+                      {settings.profileName ? (
+                        <button onClick={() => { setAccountOpen(true); setDrawerOpen(false); }} className="flex-1 min-w-0 flex items-center gap-2.5 rounded-xl px-1.5 py-1.5 hover:bg-white/5 transition text-left">
+                          <span className="w-9 h-9 rounded-full btn-grad flex items-center justify-center text-white text-xs font-bold shrink-0">
+                            {settings.profileName.slice(0, 2)}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-xs font-semibold truncate">{settings.profileName}</span>
+                            <span className="block text-[9px] truncate" style={{ color: 'var(--text2)' }}>{settings.profileEmail}</span>
+                          </span>
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => { setAccountOpen(true); setDrawerOpen(false); }}
+                          className="flex-1 min-w-0 flex items-center gap-2.5 rounded-xl px-2.5 py-2 hover:bg-white/5 transition text-left"
+                          style={{ border: '1px solid var(--border)' }}
+                        >
+                          <GoogleG size={18} />
+                          <span className="text-xs font-semibold truncate">{t('เข้าสู่ระบบด้วย Google', 'Sign in with Google')}</span>
+                        </button>
+                      )}
                       <button
                         onClick={() => setSettings({ lang: settings.lang === 'th' ? 'en' : 'th' })}
-                        className="px-2.5 py-1.5 rounded-lg text-xs font-semibold hover:bg-white/5 transition"
+                        className="px-2.5 py-1.5 rounded-lg text-xs font-semibold hover:bg-white/5 transition shrink-0"
                         style={{ border: '1px solid var(--border)' }}
                       >
                         {settings.lang === 'th' ? 'TH' : 'EN'}
                       </button>
                       {pin && (
-                        <button onClick={() => { useVault.getState().lockNow(); setDrawerOpen(false); }} className="p-2 rounded-lg hover:bg-white/5 transition" title={t('ล็อกแอป', 'Lock app')}>
+                        <button onClick={() => { useVault.getState().lockNow(); setDrawerOpen(false); }} className="p-2 rounded-lg hover:bg-white/5 transition shrink-0" title={t('ล็อกแอป', 'Lock app')}>
                           <Lock size={15} />
                         </button>
                       )}
@@ -467,6 +485,11 @@ export default function App() {
 
             {/* น้องฮารุเดินเล่น */}
             <MascotBuddy />
+
+            {/* บัญชี Haru AI */}
+            <AnimatePresence>
+              {accountOpen && <AccountSheet onClose={() => setAccountOpen(false)} go={go} />}
+            </AnimatePresence>
 
             {/* เลือกธีมต้อนรับเข้าแอปครั้งแรก */}
             {showThemePicker && <ThemePicker />}
