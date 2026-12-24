@@ -4,6 +4,7 @@
 // - เรียกหลายเครื่องมือพร้อมกันได้ (parallel) เมื่อไม่ใช่อันตราย
 // - validate arguments + ป้อน error กลับให้โมเดลแก้ตัวเอง
 // - temperature ต่ำตอนเรียกเครื่องมือ + กันวน error ซ้ำ
+// - การันตีคำตอบไม่ว่าง: ทวงเมื่อโมเดลเงียบ + บังคับสรุปรอบสุดท้ายแบบไม่ส่ง tools (v5.3)
 import type { ProviderDef } from '../types';
 import { DEFAULT_GEN_PARAMS } from '../types';
 import { chatToolsComplete } from '../api';
@@ -34,8 +35,11 @@ export interface OpenAIAgentResult {
   stopped: boolean;
 }
 
+const SUMMON_PROMPT =
+  'เครื่องมือที่เรียกไปทำงานเสร็จแล้ว จงตอบคำตอบสุดท้ายเป็นข้อความภาษาของผู้ใช้ให้ครบถ้วน: สรุปสิ่งที่ทำ ผลลัพธ์ที่ได้ และสิ่งที่ยังไม่ได้ทำ ห้ามตอบว่างเปล่า';
+
 export async function runOpenAIAgentLoop(opts: OpenAIAgentOptions): Promise<OpenAIAgentResult> {
-  const maxSteps = Math.max(1, Math.min(12, opts.maxSteps ?? 8));
+  const maxSteps = Math.max(1, Math.min(14, opts.maxSteps ?? 8));
   const specs = TOOL_SPECS.filter((t) => !opts.toolNames || opts.toolNames.includes(t.name));
   const tools = specs.map((t) => ({
     type: 'function',
@@ -52,6 +56,28 @@ export async function runOpenAIAgentLoop(opts: OpenAIAgentOptions): Promise<Open
   const emit = opts.onEvent;
   let lastErrSig = '';
   let sameErrCount = 0;
+  let emptyRetry = 0;
+
+  // บังคับสรุปรอบสุดท้าย "แบบไม่ส่งเครื่องมือ" — วิธีที่ชัวร์สุดตามงานวิจัย (บางโมเดลตอบว่างถ้าส่ง tool_choice:none แต่ถ้าไม่ส่ง tools เลยจะตอบเป็นข้อความเสมอ)
+  const forcedSummary = async (): Promise<string> => {
+    try {
+      messages.push({ role: 'user', content: SUMMON_PROMPT });
+      const r = await chatToolsComplete(
+        {
+          provider: opts.provider,
+          key: opts.key,
+          baseUrl: opts.baseUrl,
+          model: opts.model,
+          messages: messages as never,
+          gen: { ...DEFAULT_GEN_PARAMS, temperature: 0.3, maxTokens: 4096 },
+        },
+        [], // ไม่ส่ง tools → โมเดลต้องตอบเป็นข้อความเท่านั้น
+      );
+      return (r.content ?? '').trim();
+    } catch {
+      return '';
+    }
+  };
 
   for (let step = 1; step <= maxSteps; step++) {
     if (opts.signal?.aborted) {
@@ -72,11 +98,21 @@ export async function runOpenAIAgentLoop(opts: OpenAIAgentOptions): Promise<Open
       tools,
     );
 
-    // ไม่มี tool call → ได้คำตอบสุดท้าย
+    // ไม่มี tool call → ควรเป็นคำตอบสุดท้าย
     if (!r.toolCalls.length) {
       const answer = (r.content ?? '').trim();
-      emit({ kind: 'answer', text: answer });
-      return { answer, steps: step, stopped: false };
+      if (answer) {
+        emit({ kind: 'answer', text: answer });
+        return { answer, steps: step, stopped: false };
+      }
+      // โมเดลตอบว่างเปล่า! ถ้าเพิ่งรันเครื่องมือมา → ทวงคำตอบแล้ววนต่อ (ไม่เกิน 2 ครั้ง)
+      emptyRetry++;
+      if (emptyRetry <= 2 && step < maxSteps) {
+        messages.push({ role: 'user', content: SUMMON_PROMPT });
+        emit({ kind: 'status', text: 'กำลังเรียบเรียงคำตอบ...' });
+        continue;
+      }
+      break; // ว่างซ้ำ/หมดรอบ → ไปบังคับสรุปด้านล่าง
     }
 
     if (r.content?.trim()) emit({ kind: 'thinking', text: r.content.trim().slice(0, 300) });
@@ -125,8 +161,10 @@ export async function runOpenAIAgentLoop(opts: OpenAIAgentOptions): Promise<Open
     if (looksErr && sig === lastErrSig) {
       sameErrCount++;
       if (sameErrCount >= 2) {
-        const answer = 'ฮารุหยุดก่อนเพราะเครื่องมือผิดพลาดซ้ำ ๆ — ' + results[0].content.slice(0, 300) + '\nลองตรวจชื่อ repo/สิทธิ์ แล้วสั่งใหม่ได้เลย';
-        emit({ kind: 'error', text: answer });
+        const base = 'ฮารุหยุดก่อนเพราะเครื่องมือผิดพลาดซ้ำ ๆ — ' + results[0].content.slice(0, 300);
+        const sum = await forcedSummary();
+        const answer = sum ? base + '\n\n' + sum : base + '\nลองตรวจชื่อ repo/สิทธิ์ แล้วสั่งใหม่ได้เลย';
+        emit({ kind: 'answer', text: answer });
         return { answer, steps: step, stopped: false };
       }
     } else {
@@ -135,6 +173,12 @@ export async function runOpenAIAgentLoop(opts: OpenAIAgentOptions): Promise<Open
     }
   }
 
-  emit({ kind: 'error', text: 'ทำงานครบจำนวนรอบสูงสุดแล้ว' });
-  return { answer: '', steps: maxSteps, stopped: false };
+  // ครบจำนวนรอบ/คำตอบว่างซ้ำ → บังคับสรุปรอบสุดท้าย (การันตีไม่จบว่างแบบ "(empty response)")
+  emit({ kind: 'status', text: 'กำลังสรุปผลลัพธ์...' });
+  const sum = await forcedSummary();
+  const finalAns =
+    sum ||
+    `ฮารุทำงานครบ ${maxSteps} รอบแล้ว — ผลลัพธ์จากเครื่องมือแสดงอยู่ด้านบน แต่โมเดลไม่ยอมสรุปเป็นข้อความ กด Continue ให้ฮารุทำงานหรือสรุปต่อได้เลย`;
+  emit({ kind: 'answer', text: finalAns });
+  return { answer: finalAns, steps: maxSteps, stopped: false };
 }

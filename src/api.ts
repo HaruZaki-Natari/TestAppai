@@ -451,8 +451,7 @@ export async function chatToolsComplete(
   const body: Record<string, unknown> = {
     model: p.model,
     messages: p.messages,
-    tools,
-    tool_choice: 'auto',
+    ...(tools.length ? { tools, tool_choice: 'auto' } : {}), // อาเรย์ว่าง = ไม่ส่ง tools เลย → โมเดลต้องตอบเป็นข้อความ (ใช้ตอนบังคับสรุป)
     temperature: Math.min(0.3, gen.temperature), // ต่ำเพื่อความแม่นยำในการเรียกเครื่องมือ
     max_tokens: gen.maxTokens,
   };
