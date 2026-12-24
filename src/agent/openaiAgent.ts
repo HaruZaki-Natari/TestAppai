@@ -7,7 +7,7 @@
 // - การันตีคำตอบไม่ว่าง: ทวงเมื่อโมเดลเงียบ + บังคับสรุปรอบสุดท้ายแบบไม่ส่ง tools (v5.3)
 import type { ProviderDef } from '../types';
 import { DEFAULT_GEN_PARAMS } from '../types';
-import { chatToolsComplete } from '../api';
+import { chatToolsComplete, chatToolsStream } from '../api';
 import { TOOL_SPECS } from '../agentsCatalog';
 import { executeToolByName, isDangerousTool, type AgentCtx } from './tools';
 import type { AgentEvent } from './geminiAgent';
@@ -48,8 +48,8 @@ export async function runOpenAIAgentLoop(opts: OpenAIAgentOptions): Promise<Open
 
   const messages: Record<string, unknown>[] = [];
   if (opts.system) messages.push({ role: 'system', content: opts.system });
-  for (const h of (opts.history ?? []).slice(-10)) {
-    messages.push({ role: h.role, content: (h.content ?? '').slice(0, 2000) });
+  for (const h of (opts.history ?? []).slice(-6)) {
+    messages.push({ role: h.role, content: (h.content ?? '').slice(0, 1500) });
   }
   messages.push({ role: 'user', content: opts.input });
 
@@ -84,19 +84,41 @@ export async function runOpenAIAgentLoop(opts: OpenAIAgentOptions): Promise<Open
       emit({ kind: 'stopped', text: 'ผู้ใช้กดหยุดการทำงาน' });
       return { answer: '', steps: step - 1, stopped: true };
     }
+    const roundStart = Date.now();
     emit({ kind: 'status', text: `รอบที่ ${step}/${maxSteps} — กำลังคิด...` });
 
-    const r = await chatToolsComplete(
-      {
-        provider: opts.provider,
-        key: opts.key,
-        baseUrl: opts.baseUrl,
-        model: opts.model,
-        messages: messages as never,
-        gen: { ...DEFAULT_GEN_PARAMS, temperature: 0.2, maxTokens: 4096 },
-      },
-      tools,
-    );
+    // สตรีมมิ่งสด: เห็นความคิด/ตัวอักษรไหลทันทีที่โมเดลเริ่มพิมพ์ (ไม่ค้าง spinner)
+    let liveThought = '';
+    let liveText = '';
+    const pushLive = () => {
+      const combined = (liveThought + (liveThought && liveText ? '\n' : '') + liveText).trim();
+      if (!combined) return;
+      const tail = combined.length > 260 ? '…' + combined.slice(-260) : combined;
+      const secs = Math.round((Date.now() - roundStart) / 1000);
+      emit({ kind: 'live', text: `กำลังคิด (${secs} วิ): ${tail}` });
+    };
+    const callParams = {
+      provider: opts.provider,
+      key: opts.key,
+      baseUrl: opts.baseUrl,
+      model: opts.model,
+      messages: messages as never,
+      gen: { ...DEFAULT_GEN_PARAMS, temperature: 0.2, maxTokens: 4096 },
+    };
+    let r: { content: string; toolCalls: import('../api').ToolCallReq[]; rawMessage: Record<string, unknown> };
+    try {
+      r = await chatToolsStream(
+        callParams,
+        tools,
+        (d) => { liveText += d; pushLive(); },
+        (d) => { liveThought += d; pushLive(); },
+      );
+    } catch (e) {
+      const msg = (e as Error).message;
+      if (/429|rate limit|quota|โควตา/i.test(msg)) throw e; // ลิมิตจริง → ให้ flow หลักจัดการ
+      // ผู้ให้บริการไม่รองรับสตรีมกับ tools → ตกไปแบบไม่สตรีมเงียบ ๆ (งานต้องไม่พัง)
+      r = await chatToolsComplete(callParams, tools);
+    }
 
     // ไม่มี tool call → ควรเป็นคำตอบสุดท้าย
     if (!r.toolCalls.length) {
@@ -140,7 +162,7 @@ export async function runOpenAIAgentLoop(opts: OpenAIAgentOptions): Promise<Open
         if (!ok) result = 'ผู้ใช้ไม่อนุญาตให้ใช้เครื่องมือนี้ — ทำอย่างอื่นแทนหรืออธิบายให้ผู้ใช้ฟัง';
       }
       if (!result) result = await executeToolByName(name, args, opts.ctx);
-      result = (result ?? '').slice(0, 2200);
+      result = (result ?? '').slice(0, 1400); // กระชับลง = โมเดลอ่านเร็วขึ้นในรอบถัดไป (ใจความครบ ฉลาดเท่าเดิม)
       emit({ kind: 'tool_result', text: result.slice(0, 220), toolName: name });
       return { role: 'tool', tool_call_id: call.id, content: result };
     };

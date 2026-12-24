@@ -432,16 +432,28 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
         (conv.githubRepo ? `\nGitHub repo เป้าหมายของแชทนี้: ${conv.githubRepo.owner}/${conv.githubRepo.repo} branch ${conv.githubRepo.branch} — ใช้ repo/branch นี้เป็นหลักเสมอ` : '');
       const histAuto = [...baseMessages, userMsg]
         .filter((m) => !m.error && m.content)
-        .slice(-10)
+        .slice(-6)
         .map((m) => ({ role: m.role, content: m.content }));
       const traceAuto: AgentTraceLine[] = [];
       const spdAuto: 'ask' | 'auto' = conv.agentSpeed ?? 'ask'; // ใช้สปีดเดียวกับโหมดเอเจนต์ — 'auto' = ลงมือเองไม่ต้องกดอนุญาตทีละครั้ง
       const ctrlAuto = new AbortController();
       abortRef.current = ctrlAuto;
+      let liveFlush: number | null = null;
+      const flushAuto = () => {
+        if (liveFlush !== null) return;
+        liveFlush = window.setTimeout(() => { liveFlush = null; updateConvMessage(conv.id, aiId, { agentTrace: [...traceAuto] }); }, 140);
+      };
       const onEvAuto = (e: AgentEvent) => {
         if (e.kind === 'answer') {
+          if (liveFlush !== null) { window.clearTimeout(liveFlush); liveFlush = null; }
+          if (traceAuto[traceAuto.length - 1]?.kind === 'live') traceAuto.pop();
           updateConvMessage(conv.id, aiId, { content: e.text, agentTrace: [...traceAuto] });
+        } else if (e.kind === 'live') {
+          if (traceAuto[traceAuto.length - 1]?.kind === 'live') traceAuto[traceAuto.length - 1] = { kind: 'live', text: e.text };
+          else traceAuto.push({ kind: 'live', text: e.text });
+          flushAuto();
         } else {
+          if (traceAuto[traceAuto.length - 1]?.kind === 'live') traceAuto.pop(); // บรรทัดสดเป็นของชั่วคราว
           traceAuto.push({ kind: e.kind, text: e.text, toolName: e.toolName });
           updateConvMessage(conv.id, aiId, { agentTrace: [...traceAuto] });
         }
@@ -690,8 +702,14 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
             signal: ctrl.signal,
             onEvent: (e) => {
               if (e.kind === 'answer') {
+                if (trace[trace.length - 1]?.kind === 'live') trace.pop();
                 updateConvMessage(conv.id, aiId, { content: e.text, agentTrace: [...trace] });
+              } else if (e.kind === 'live') {
+                if (trace[trace.length - 1]?.kind === 'live') trace[trace.length - 1] = { kind: 'live', text: e.text };
+                else trace.push({ kind: 'live', text: e.text });
+                updateConvMessage(conv.id, aiId, { agentTrace: [...trace] });
               } else {
+                if (trace[trace.length - 1]?.kind === 'live') trace.pop();
                 trace.push({ kind: e.kind, text: e.text, toolName: e.toolName });
                 updateConvMessage(conv.id, aiId, { agentTrace: [...trace] });
               }
@@ -1745,6 +1763,7 @@ function TraceLines({ trace }: { trace: AgentTraceLine[] }) {
     const map: Record<string, React.ReactNode> = {
       status: <Info size={11} style={{ color: 'var(--text2)' }} />,
       thinking: <Brain size={11} style={{ color: 'var(--acc1)' }} />,
+      live: <Brain size={11} className="animate-pulse" style={{ color: 'var(--acc1)' }} />,
       tool_call: <Wrench size={11} style={{ color: 'var(--warn)' }} />,
       tool_result: <Eye size={11} style={{ color: 'var(--ok)' }} />,
       retry: <RefreshCw size={11} className="text-amber-400" />,

@@ -11,6 +11,7 @@ export type AgentEventKind =
   | 'thinking' // ข้อความที่โมเดลคิด/ตอบระหว่างทาง
   | 'tool_call' // กำลังเรียก tool (toolName + args ใน text)
   | 'tool_result' // ผลลัพธ์จาก tool
+  | 'live' // ข้อความสดระหว่างสตรีม (แทนที่บรรทัดเดิม ไม่เพิ่มบรรทัดใหม่)
   | 'answer' // คำตอบสุดท้าย
   | 'retry' // ติด rate limit กำลัง retry/backoff
   | 'error'
