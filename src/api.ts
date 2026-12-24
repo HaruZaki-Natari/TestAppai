@@ -1,8 +1,30 @@
 // ===== ตัวเชื่อม API จริง: ทดสอบคีย์, แชท AI (AI Studio params), GitHub, ปลั๊กอิน, MCP, Pollinations =====
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import type { CustomAction, CustomPluginDef, GenParams, McpServerEntry, ProviderDef } from './types';
 import { DEFAULT_GEN_PARAMS } from './types';
 
 const rep = (s: string, a: string, b: string) => s.split(a).join(b);
+
+// ยิงผ่าน native HTTP ของ Capacitor — ไม่ติด CORS เพราะไม่ได้วิ่งผ่าน WebView
+async function nativeFetch(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  const headers: Record<string, string> = {};
+  const h = init.headers as Record<string, string> | undefined;
+  if (h) for (const k of Object.keys(h)) headers[k] = h[k];
+  let data: unknown = undefined;
+  if (typeof init.body === 'string') {
+    try { data = JSON.parse(init.body); } catch { data = init.body; }
+  }
+  const r = await CapacitorHttp.request({
+    url,
+    method: (init.method ?? 'GET').toUpperCase(),
+    headers,
+    data,
+    connectTimeout: timeoutMs,
+    readTimeout: timeoutMs,
+  });
+  const bodyText = typeof r.data === 'string' ? r.data : JSON.stringify(r.data ?? '');
+  return new Response(bodyText, { status: r.status, headers: (r.headers ?? {}) as Record<string, string> });
+}
 
 async function httpFetch(url: string, init: RequestInit = {}, timeoutMs = 25000): Promise<Response> {
   const ctrl = new AbortController();
@@ -12,10 +34,28 @@ async function httpFetch(url: string, init: RequestInit = {}, timeoutMs = 25000)
   } catch (e: unknown) {
     const err = e as { name?: string };
     if (err?.name === 'AbortError') throw new Error('หมดเวลาเชื่อมต่อ · Timeout');
+    // fetch แรกพลาด (มักเพราะ CORS) → ในแอป Android ยิงซ้ำผ่าน native HTTP ซึ่งไม่ติด CORS เลย
+    if (Capacitor.isNativePlatform()) {
+      try {
+        return await nativeFetch(url, init, timeoutMs);
+      } catch (e2: unknown) {
+        const err2 = e2 as { message?: string };
+        throw new Error('เชื่อมต่อไม่ได้ — เครือข่ายขัดข้องหรือเซิร์ฟเวอร์ไม่ตอบสนอง (' + (err2?.message ?? 'network error') + ')');
+      }
+    }
     throw new Error('เชื่อมต่อไม่ได้ — อาจติด CORS, เครือข่าย หรือเซิร์ฟเวอร์ไม่ตอบสนอง (Connection failed / CORS)');
   } finally {
     clearTimeout(t);
   }
+}
+
+// headers พิเศษของ custom provider (ที่ผู้ใช้ตั้งเอง) แนบไปด้วยทุก request
+function customHeaders(p: ProviderDef): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const h of p.headers ?? []) {
+    if (h.key.trim()) out[h.key.trim()] = h.value;
+  }
+  return out;
 }
 
 async function errFromRes(res: Response): Promise<Error> {
@@ -59,18 +99,20 @@ export async function testProviderKey(p: ProviderDef, key: string, baseUrlOverri
   if (!key && !p.local) return { ok: false, message: 'ยังไม่ได้ใส่ API Key · API key is empty' };
   try {
     let res: Response;
+    const ch = customHeaders(p);
     if (p.kind === 'anthropic') {
       res = await httpFetch(`${base}/v1/models`, {
         headers: {
+          ...ch,
           'x-api-key': key,
           'anthropic-version': '2023-06-01',
           'anthropic-dangerous-direct-browser-access': 'true',
         },
       });
     } else if (p.kind === 'gemini') {
-      res = await httpFetch(`${base}/v1beta/models?key=${encodeURIComponent(key)}`);
+      res = await httpFetch(`${base}/v1beta/models?key=${encodeURIComponent(key)}`, { headers: ch });
     } else {
-      res = await httpFetch(`${base}/models`, { headers: { Authorization: `Bearer ${key}` } });
+      res = await httpFetch(`${base}/models`, { headers: { ...ch, Authorization: `Bearer ${key}` } });
     }
     if (!res.ok) {
       if (res.status === 401 || res.status === 403)
@@ -192,6 +234,7 @@ export async function chatStream(
     const res = await httpFetch(`${base}/v1/messages`, {
       method: 'POST',
       headers: {
+        ...customHeaders(p.provider),
         'Content-Type': 'application/json',
         'x-api-key': p.key,
         'anthropic-version': '2023-06-01',
@@ -259,7 +302,7 @@ export async function chatStream(
     try {
       const sres = await httpFetch(
         `${base}/v1beta/models/${encodeURIComponent(p.model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(p.key)}`,
-        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+        { method: 'POST', headers: { ...customHeaders(p.provider), 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
         180000,
       );
       if (!sres.ok) throw await errFromRes(sres);
@@ -306,7 +349,7 @@ export async function chatStream(
       // โมเดล/คีย์นี้ไม่รองรับ SSE → ใช้แบบไม่สตรีมแทน (ได้ความคิด+token ครบเหมือนกัน)
       const res = await httpFetch(
         `${base}/v1beta/models/${encodeURIComponent(p.model)}:generateContent?key=${encodeURIComponent(p.key)}`,
-        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+        { method: 'POST', headers: { ...customHeaders(p.provider), 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
         180000,
       );
       if (!res.ok) throw await errFromRes(res);
@@ -341,7 +384,7 @@ export async function chatStream(
   if (gen.jsonMode) body.response_format = { type: 'json_object' };
   const res = await httpFetch(`${base}/chat/completions`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${p.key}` },
+    headers: { ...customHeaders(p.provider), 'Content-Type': 'application/json', Authorization: `Bearer ${p.key}` },
     body: JSON.stringify(body),
   }, 180000);
   if (!res.ok) throw await errFromRes(res);
@@ -554,7 +597,7 @@ export async function mcpInitialize(s: Pick<McpServerEntry, 'url' | 'headers'>):
         jsonrpc: '2.0',
         id: 1,
         method: 'initialize',
-        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'Haru AI', version: '4.6.0' } },
+        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'Haru AI', version: '4.7.0' } },
       }),
     }, 20000);
     if (!res.ok) return { ok: false, message: `HTTP ${res.status} — เซิร์ฟเวอร์ตอบกลับผิดพลาด` };
