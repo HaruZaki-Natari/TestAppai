@@ -61,12 +61,22 @@ export default function AgentsPage() {
   const provider = keyId ? (selKey ? providerById(selKey.providerId, customProviders) : undefined) : KEYLESS_PROVIDER;
   const modelOptions = provider ? [...new Set([...(selKey?.models ?? []), ...provider.models])] : [];
 
-  const askConfirm = (tool: string, args: string) =>
-    new Promise<boolean>((resolve) => {
+  const askConfirm = (tool: string, args: string) => {
+    // สิทธิ์รายเครื่องมือจากหน้า MCP: "อนุญาตเสมอ" = ผ่านเลย, "ปิด" = ปฏิเสธทันที
+    if (tool === 'mcp_call_tool') {
+      try {
+        const a = JSON.parse(args) as { server?: string; tool?: string };
+        const srv = useVault.getState().mcpServers.find((mm) => mm.name.toLowerCase().includes(String(a.server ?? '').toLowerCase()));
+        const perm = srv?.toolPerms?.[String(a.tool)];
+        if (perm === 'always') return Promise.resolve(true);
+        if (perm === 'block') return Promise.resolve(false);
+      } catch { /* ถามตามปกติ */ }
+    }
+    return new Promise<boolean>((resolve) => {
       confirmResolve.current = resolve;
       setConfirmReq({ tool, args });
     });
-  const answerConfirm = (v: boolean) => {
+  };const answerConfirm = (v: boolean) => {
     confirmResolve.current?.(v);
     confirmResolve.current = null;
     setConfirmReq(null);
@@ -106,7 +116,7 @@ export default function AgentsPage() {
         input: userInput,
         ctx: {
           githubToken: githubInstance?.config.token || undefined,
-          mcpServers,
+          mcpServers: mcpServers.filter((m) => m.enabled !== false),
           notes,
           upsertNote: (title, content) => upsertNote({ title, content }),
         },

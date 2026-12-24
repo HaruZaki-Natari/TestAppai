@@ -75,6 +75,8 @@ export interface PluginInstance {
   addedAt: number;
 }
 
+export type McpToolPermission = 'ask' | 'always' | 'block';
+
 export interface McpServerEntry {
   id: string;
   name: string;
@@ -83,6 +85,9 @@ export interface McpServerEntry {
   headers: { key: string; value: string }[];
   note?: string;
   createdAt: number;
+  enabled?: boolean; // เปิดใช้งานอยู่ไหม (ค่าเริ่มต้น true)
+  toolPerms?: Record<string, McpToolPermission>; // สิทธิ์รายเครื่องมือ: ถามก่อน / เสมอ / ปิด
+  toolsCache?: { name: string; description?: string; readOnly: boolean }[]; // แคชรายการเครื่องมือ
   lastProbe?: { at: number; ok: boolean; message: string; serverName?: string };
 }
 

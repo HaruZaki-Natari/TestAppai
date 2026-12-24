@@ -41,6 +41,9 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Generate adaptive app icons & splash (ไอค่อนเต็มกรอบ)
+        run: npx @capacitor/assets generate --android || echo "icon generation skipped"
+
       - name: Setup Java
         uses: actions/setup-java@v5
         with:

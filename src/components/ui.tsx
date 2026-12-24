@@ -71,7 +71,7 @@ export function Btn({
 
 export function Card({ children, className = '', onClick }: { children: ReactNode; className?: string; onClick?: () => void }) {
   return (
-    <div onClick={onClick} className={`glass rounded-2xl ${onClick ? 'cursor-pointer hover:border-[var(--acc1)] transition' : ''} ${className}`}>
+    <div onClick={onClick} className={`glass rounded-2xl transition-all duration-200 ${onClick ? 'cursor-pointer lift' : ''} ${className}`}>
       {children}
     </div>
   );

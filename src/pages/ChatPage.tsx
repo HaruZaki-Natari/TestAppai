@@ -131,11 +131,22 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
   };
 
   // ----- Approve/Reject สำหรับ tool อันตราย -----
-  const askApprove = (tool: string, args: string) =>
-    new Promise<boolean>((resolve) => {
-      approveResolve.current = resolve;
-      setApproveReq({ tool, args });
-    });
+  const askApprove = (toolName: string, argsJson: string) => {
+      // สิทธิ์รายเครื่องมือจากหน้า MCP: "อนุญาตเสมอ" = ผ่านเลย, "ปิด" = ปฏิเสธทันที
+      if (toolName === 'mcp_call_tool') {
+        try {
+          const a = JSON.parse(argsJson) as { server?: string; tool?: string };
+          const srv = useVault.getState().mcpServers.find((m) => m.name.toLowerCase().includes(String(a.server ?? '').toLowerCase()));
+          const perm = srv?.toolPerms?.[String(a.tool)];
+          if (perm === 'always') return Promise.resolve(true);
+          if (perm === 'block') return Promise.resolve(false);
+        } catch { /* ถามตามปกติ */ }
+      }
+      return new Promise<boolean>((resolve) => {
+        approveResolve.current = resolve;
+        setApproveReq({ tool: toolName, args: argsJson });
+      });
+    };
   const answerApprove = (v: boolean) => {
     approveResolve.current?.(v);
     approveResolve.current = null;
@@ -223,7 +234,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     const trace: AgentTraceLine[] = [];
     const agentCtx: AgentCtx = {
       githubToken: st.pluginInstances.find((i) => i.defId === 'github')?.config.token || undefined,
-      mcpServers: st.mcpServers,
+      mcpServers: st.mcpServers.filter((m) => m.enabled !== false),
       notes: st.notes,
       upsertNote: (title, content) => st.upsertNote({ title, content }),
     };

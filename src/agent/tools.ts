@@ -128,9 +128,11 @@ const EXECUTORS: Record<string, (args: Record<string, any>, ctx: AgentCtx) => Pr
   },
   mcp_call_tool: async (args, ctx) => {
     const q = String(args.server ?? '').toLowerCase();
-    const s = ctx.mcpServers.find((m) => m.name.toLowerCase().includes(q));
-    if (!s) return `ไม่พบ MCP server: ${args.server}`;
-    return api.mcpCallTool(s, String(args.tool), (args.arguments as Record<string, unknown>) ?? {});
+    const s = ctx.mcpServers.find((m) => m.name.toLowerCase().includes(q) && m.enabled !== false);
+    if (!s) return `ไม่พบ MCP server ที่เปิดใช้งาน: ${args.server}`;
+    const toolName = String(args.tool);
+    if (s.toolPerms?.[toolName] === 'block') return `เครื่องมือ ${toolName} ถูกผู้ใช้ปิดไว้ในหน้า MCP — ห้ามเรียก`;
+    return api.mcpCallTool(s, toolName, (args.arguments as Record<string, unknown>) ?? {});
   },
 };
 

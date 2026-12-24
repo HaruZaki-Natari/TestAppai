@@ -73,7 +73,7 @@ export default function App() {
 
   const Logo = ({ compact }: { compact?: boolean }) => (
     <div className="flex items-center gap-3">
-      <img src="./icon.svg" alt="logo" className={compact ? 'w-8 h-8' : 'w-10 h-10'} />
+      <img src="./img/app-icon.png" alt="logo" className={`${compact ? 'w-8 h-8' : 'w-10 h-10'} rounded-[30%] shadow-lg`} />
       {!compact && (
         <div>
           <div className="font-bold leading-tight grad-text text-lg">AI Key Vault</div>
@@ -107,9 +107,9 @@ export default function App() {
   return (
     <ToastProvider>
       <div className="min-h-screen relative overflow-x-hidden">
-        <div className="orb w-96 h-96 -top-32 -left-24" style={{ background: 'var(--acc1)' }} />
-        <div className="orb w-96 h-96 top-1/3 -right-32" style={{ background: 'var(--acc2)' }} />
-        <div className="orb w-80 h-80 -bottom-24 left-1/4" style={{ background: 'var(--acc1)', opacity: 0.2 }} />
+        <div className="orb w-80 h-80 -top-28 -left-20" style={{ background: 'var(--acc1)' }} />
+        <div className="orb w-80 h-80 top-1/3 -right-28" style={{ background: 'var(--acc2)' }} />
+        <div className="orb w-72 h-72 -bottom-20 left-1/4" style={{ background: 'var(--acc1)', opacity: 0.14 }} />
 
         {locked ? (
           <LockScreen />
@@ -126,12 +126,21 @@ export default function App() {
                   <button
                     key={n.id}
                     onClick={() => go(n.id)}
-                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition ${
-                      active ? 'btn-grad' : 'hover:bg-white/5'
+                    className={`relative flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                      active ? '' : 'hover:bg-white/5'
                     }`}
                     style={active ? undefined : { color: 'var(--text2)' }}
                   >
-                    <n.icon size={17} /> {t(n.th, n.en)}
+                    {active && (
+                      <motion.div
+                        layoutId="navPill"
+                        className="absolute inset-0 rounded-xl btn-grad"
+                        transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                      />
+                    )}
+                    <span className={`relative z-10 flex items-center gap-3 ${active ? 'text-white' : ''}`}>
+                      <n.icon size={17} /> {t(n.th, n.en)}
+                    </span>
                   </button>
                 );
               })}
@@ -147,7 +156,7 @@ export default function App() {
                 </button>
                 <div className="px-2 flex items-center justify-between">
                   {quickToggles}
-                  <span className="text-[10px]" style={{ color: 'var(--text2)' }}>v2.0.0</span>
+                  <span className="text-[10px]" style={{ color: 'var(--text2)' }}>v2.3.0</span>
                 </div>
               </div>
             </aside>
@@ -169,10 +178,10 @@ export default function App() {
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={page}
-                    initial={{ opacity: 0, y: 14 }}
+                    initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    transition={{ duration: 0.18 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.16, ease: 'easeOut' }}
                   >
                     {pages[page]}
                   </motion.div>
