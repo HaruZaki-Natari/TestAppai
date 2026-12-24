@@ -158,6 +158,96 @@ export const TOOL_SPECS: ToolSpec[] = [
     labelTh: 'ลบไฟล์ใน GitHub', labelEn: 'Delete GitHub file', dangerous: true,
   },
   {
+    name: 'github_list_workflows',
+    description: 'List GitHub Actions workflows in a repository. Accepts "owner/repo" in the repo field; omit owner/repo if a repo is selected in the chat UI.',
+    parameters: {
+      type: 'object',
+      properties: { owner: { type: 'string' }, repo: { type: 'string' } },
+    },
+    labelTh: 'ดู workflows ใน GitHub', labelEn: 'List GitHub workflows',
+  },
+  {
+    name: 'github_run_workflow',
+    description: 'Trigger (dispatch) a GitHub Actions workflow by its id or file name, e.g. build APK. Optionally pick the branch (ref). Accepts "owner/repo" in the repo field; omit owner/repo if a repo is selected in the chat UI.',
+    parameters: {
+      type: 'object',
+      properties: {
+        owner: { type: 'string' }, repo: { type: 'string' },
+        workflow: { type: 'string', description: 'Workflow id or file name, e.g. android.yml' },
+        ref: { type: 'string', description: 'Branch to run on (default: chat-selected branch or main)' },
+      },
+      required: ['workflow'],
+    },
+    labelTh: 'สั่งรัน GitHub Actions', labelEn: 'Run GitHub workflow',
+  },
+  {
+    name: 'github_list_runs',
+    description: 'Show recent GitHub Actions runs with status and conclusion (success/failure) so you can verify builds. Accepts "owner/repo" in the repo field; omit owner/repo if a repo is selected in the chat UI.',
+    parameters: {
+      type: 'object',
+      properties: { owner: { type: 'string' }, repo: { type: 'string' } },
+    },
+    labelTh: 'ดูผล build ล่าสุด', labelEn: 'List workflow runs',
+  },
+  {
+    name: 'github_run_jobs',
+    description: 'Show jobs and steps of one workflow run to find exactly which step failed. Get run_id from github_list_runs. Accepts "owner/repo" in the repo field.',
+    parameters: {
+      type: 'object',
+      properties: { owner: { type: 'string' }, repo: { type: 'string' }, run_id: { type: 'string' } },
+      required: ['run_id'],
+    },
+    labelTh: 'ดูขั้นตอนที่พังของ build', labelEn: 'Inspect run jobs',
+  },
+  {
+    name: 'github_create_release',
+    description: 'Create a GitHub release (creates the tag) e.g. v0.1 with release notes. Accepts "owner/repo" in the repo field; omit owner/repo if a repo is selected in the chat UI.',
+    parameters: {
+      type: 'object',
+      properties: {
+        owner: { type: 'string' }, repo: { type: 'string' },
+        tag: { type: 'string', description: 'Tag name, e.g. v0.1' },
+        name: { type: 'string' }, body: { type: 'string', description: 'Release notes (Markdown)' },
+      },
+      required: ['tag'],
+    },
+    labelTh: 'สร้าง Release ใน GitHub', labelEn: 'Create GitHub release', dangerous: true,
+  },
+  {
+    name: 'github_create_branch',
+    description: 'Create a new branch in a GitHub repository from an existing branch. Accepts "owner/repo" in the repo field.',
+    parameters: {
+      type: 'object',
+      properties: {
+        owner: { type: 'string' }, repo: { type: 'string' },
+        branch: { type: 'string', description: 'New branch name' },
+        from: { type: 'string', description: 'Source branch (default main)' },
+      },
+      required: ['branch'],
+    },
+    labelTh: 'สร้าง branch ใหม่', labelEn: 'Create branch',
+  },
+  {
+    name: 'github_search_repos',
+    description: 'Search public GitHub repositories by keywords — useful to find templates, example code, or open-source projects.',
+    parameters: {
+      type: 'object',
+      properties: { query: { type: 'string' } },
+      required: ['query'],
+    },
+    labelTh: 'ค้นหา repo สาธารณะ', labelEn: 'Search GitHub repos',
+  },
+  {
+    name: 'web_search',
+    description: 'Search the web for facts/docs/answers (DuckDuckGo instant answers + Wikipedia). Use when you need up-to-date information beyond your training data.',
+    parameters: {
+      type: 'object',
+      properties: { query: { type: 'string' } },
+      required: ['query'],
+    },
+    labelTh: 'ค้นหาข้อมูลจากเว็บ', labelEn: 'Web search',
+  },
+  {
     name: 'mcp_list_tools',
     description: 'List tools available on the user configured MCP servers.',
     parameters: { type: 'object', properties: {} },

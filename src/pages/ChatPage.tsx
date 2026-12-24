@@ -285,6 +285,21 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
   // ---------- ส่งข้อความ ----------
   const send = async (overrideText?: string, opts?: { forceFallback?: boolean }) => {
     const text = (overrideText ?? input).trim();
+    // ----- พิมพ์ "อนุญาต/ทำเลย" หรือ "ไม่อนุญาต" ในแชท ขณะมีคำขออนุมัติเครื่องมือค้าง → นับเป็นคำตอบได้เลย -----
+    if (approveReq && text && conv && /^(อนุญาต|อนุมัติ|เอาเลย|ทำเลย|ไปเลย|yes|y|ok|okay|approve)\s*[.!]?\s*$/i.test(text)) {
+      if (!overrideText) setInput('');
+      pushConvMessage(conv.id, { id: uid(), role: 'user', content: text, ts: Date.now() });
+      answerApprove(true);
+      toast(t('อนุมัติแล้ว — ฮารุทำงานต่อทันที', 'Approved — Haru continues'), 'success');
+      return;
+    }
+    if (approveReq && text && conv && /^(ไม่อนุญาต|ยกเลิก|ไม่|no|n|cancel|reject)\s*[.!]?\s*$/i.test(text)) {
+      if (!overrideText) setInput('');
+      pushConvMessage(conv.id, { id: uid(), role: 'user', content: text, ts: Date.now() });
+      answerApprove(false);
+      toast(t('ไม่อนุญาต — ฮารุจะข้ามเครื่องมือนี้แล้วทำอย่างอื่นแทน', 'Denied — Haru will skip this tool'), 'info');
+      return;
+    }
     if (!text || busy || !conv) return;
     hapticTap();
     setLastFailedText('');
@@ -428,7 +443,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
       const sysAuto =
         (conv.systemPrompt.trim() ? conv.systemPrompt.trim() + '\n' : '') +
         memorySystem().map((m) => m.content).join('\n') +
-        '\nYou are Haru. ตอบภาษาของผู้ใช้ด้วย Markdown เรียบร้อย กระชับ. คุณมีเครื่องมือที่เชื่อมต่อกับบัญชีผู้ใช้จริงและเรียกใช้ได้ทันที (GitHub ของผู้ใช้ โน้ต เครื่องคิดเลข ฯลฯ) — เมื่อผู้ใช้ขอสิ่งที่เครื่องมือทำได้ ให้เรียกเครื่องมือแล้วทำให้จริง อย่าตอบว่าทำไม่ได้. เมื่องานคือการสร้าง/แก้โค้ดหรือไฟล์ ให้ลงมือเขียนจริงด้วยเครื่องมือ github_write_file ทีละไฟล์จนงานเสร็จ ห้ามหยุดแค่อ่านไฟล์แล้วสรุปเฉย ๆ และห้ามตอบว่า "จะทำให้" — ให้ทำเลยจนจบงาน แล้วค่อยสรุป. งานเขียน/ลบ ระบบจะถามผู้ใช้เพื่ออนุญาตก่อนเสมอ (ยกเว้นผู้ใช้เปิด Auto-run ไว้). ถ้าไม่ต้องใช้เครื่องมือก็ตอบตามปกติได้เลย' +
+        '\nYou are Haru. ตอบภาษาของผู้ใช้ด้วย Markdown เรียบร้อย กระชับ. คุณมีเครื่องมือที่เชื่อมต่อกับบัญชีผู้ใช้จริงและเรียกใช้ได้ทันที (GitHub ของผู้ใช้ โน้ต เครื่องคิดเลข ฯลฯ) — เมื่อผู้ใช้ขอสิ่งที่เครื่องมือทำได้ ให้เรียกเครื่องมือแล้วทำให้จริง อย่าตอบว่าทำไม่ได้. เมื่องานคือการสร้าง/แก้โค้ดหรือไฟล์ ให้ลงมือเขียนจริงด้วยเครื่องมือ github_write_file ทีละไฟล์จนงานเสร็จ ห้ามหยุดแค่อ่านไฟล์แล้วสรุปเฉย ๆ และห้ามตอบว่า "จะทำให้" — ให้ทำเลยจนจบงาน แล้วค่อยสรุป. งานเขียน/ลบ ระบบจะถามผู้ใช้เพื่ออนุญาตก่อนเสมอ (ยกเว้นผู้ใช้เปิด Auto-run ไว้). คุณสั่งรัน GitHub Actions จริงได้ (github_list_workflows / github_run_workflow) ดูผล build และขั้นที่พัง (github_list_runs / github_run_jobs) สร้าง branch (github_create_branch) สร้าง release (github_create_release) ค้น repo ตัวอย่าง (github_search_repos) และค้นข้อมูลจากเว็บ (web_search) — เมื่อผู้ใช้ขอให้ build APK หรือปล่อย release ให้ใช้เครื่องมือเหล่านี้ทำจริง อย่าบอกว่าทำไม่ได้. ถ้าไม่ต้องใช้เครื่องมือก็ตอบตามปกติได้เลย' +
         (conv.githubRepo ? `\nGitHub repo เป้าหมายของแชทนี้: ${conv.githubRepo.owner}/${conv.githubRepo.repo} branch ${conv.githubRepo.branch} — ใช้ repo/branch นี้เป็นหลักเสมอ` : '');
       const histAuto = [...baseMessages, userMsg]
         .filter((m) => !m.error && m.content)
@@ -671,7 +686,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
       (conv.systemPrompt.trim() ? conv.systemPrompt.trim() + '\n' : '') +
       (st.memories.length ? 'สิ่งที่ผู้ใช้ต้องการให้จำไว้:\n' + st.memories.map((m) => '- ' + m.text).join('\n') + '\n' : '') +
       (def ? def.systemPrompt : 'You are Haru, a fast hands-on agent with tools. Use tools whenever they help.') +
-      ' ตอบภาษาผู้ใช้ (ไทยถ้าพิมพ์ไทย) ด้วย Markdown เรียบร้อย: หัวข้อสั้น ลิสต์ โค้ดบล็อก ทำงานจริงด้วยเครื่องมือ ตรวจผลลัพธ์ทุกครั้ง แล้วสรุปสั้น ๆ ว่าทำอะไรไป ห้ามบอกว่าทำไม่ได้ถ้าเครื่องมือทำได้' +
+      ' ตอบภาษาผู้ใช้ (ไทยถ้าพิมพ์ไทย) ด้วย Markdown เรียบร้อย: หัวข้อสั้น ลิสต์ โค้ดบล็อก ทำงานจริงด้วยเครื่องมือ ตรวจผลลัพธ์ทุกครั้ง แล้วสรุปสั้น ๆ ว่าทำอะไรไป ห้ามบอกว่าทำไม่ได้ถ้าเครื่องมือทำได้ — คุณสั่งรัน GitHub Actions/ดูผล build/สร้าง branch/สร้าง release/ค้นเว็บได้จริงด้วยเครื่องมือ github_run_workflow, github_list_runs, github_run_jobs, github_create_branch, github_create_release, web_search' +
       (conv.githubRepo && !disabled.includes('github')
         ? `\nGitHub repo เป้าหมายของแชทนี้: ${conv.githubRepo.owner}/${conv.githubRepo.repo} branch ${conv.githubRepo.branch} — ใช้ repo/branch นี้เป็นหลักเสมอ`
         : '');
