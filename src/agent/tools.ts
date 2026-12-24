@@ -116,6 +116,22 @@ const EXECUTORS: Record<string, (args: Record<string, any>, ctx: AgentCtx) => Pr
     const r = await api.ghCreateIssue(ctx.githubToken, String(args.owner), String(args.repo), String(args.title), args.body ? String(args.body) : undefined);
     return `สร้าง issue สำเร็จ: ${r.html_url}`;
   },
+  github_read_file: async (args, ctx) => {
+    if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
+    const r = await api.ghReadFile(ctx.githubToken, String(args.owner), String(args.repo), String(args.path));
+    return r.content.slice(0, 6000);
+  },
+  github_list_files: async (args, ctx) => {
+    if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
+    const r = await api.ghRepoContents(ctx.githubToken, String(args.owner), String(args.repo), String(args.path ?? ''));
+    if (Array.isArray(r)) return r.slice(0, 60).map((x: any) => `${x.type === 'dir' ? '[dir] ' : '[file]'} ${x.path}${x.size ? ' (' + x.size + ' B)' : ''}`).join('\n');
+    return `ไฟล์: ${r.path} (${r.size ?? '?'} ไบต์)`;
+  },
+  github_delete_file: async (args, ctx) => {
+    if (!ctx.githubToken) return 'Error: ยังไม่ได้เชื่อมต่อ GitHub (ไปที่หน้าปลั๊กอิน)';
+    await api.ghDeleteFile(ctx.githubToken, String(args.owner), String(args.repo), String(args.path), args.message ? String(args.message) : undefined);
+    return `ลบไฟล์ ${args.path} ออกจาก ${args.owner}/${args.repo} แล้ว`;
+  },
   mcp_list_tools: async (_args, ctx) => {
     if (!ctx.mcpServers.length) return 'ยังไม่ได้ตั้งค่า MCP server';
     const out: string[] = [];

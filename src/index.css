@@ -357,3 +357,10 @@ body {
   background: color-mix(in srgb, var(--acc1) 10%, transparent);
   font-size: 12px;
 }
+
+/* ===== v4.3: ความลื่นสัมผัส ===== */
+button, a { -webkit-tap-highlight-color: transparent; }
+button { transition: transform 0.12s ease, filter 0.15s ease; }
+button:active:not(:disabled) { transform: scale(0.97); }
+.glass { transition: border-color 0.18s ease, transform 0.18s ease; }
+html { scroll-behavior: smooth; }

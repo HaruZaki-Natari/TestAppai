@@ -363,7 +363,13 @@ export const ghCreateGist = (token: string, desc: string, filename: string, cont
   ghSend('POST', '/gists', token, { description: desc, public: isPublic, files: { [filename]: { content } } });
 export const ghRepoContents = (token: string, owner: string, repo: string, path: string) =>
   ghGet(`/repos/${owner}/${repo}/contents/${encodeURIComponent(path).replace(/%2F/g, '/')}`, token);
-export const ghDeleteFile = undefined; // ไม่รองรับการลบไฟล์เพื่อความปลอดภัย
+export async function ghDeleteFile(token: string, owner: string, repo: string, path: string, message?: string): Promise<any> {
+  const existing = await ghRepoContents(token, owner, repo, path);
+  return ghSend('DELETE', `/repos/${owner}/${repo}/contents/${path}`, token, {
+    message: message ?? `Delete ${path} via Haru AI`,
+    sha: existing?.sha,
+  });
+}
 
 function utf8ToB64(s: string): string {
   const bytes = new TextEncoder().encode(s);
@@ -478,7 +484,7 @@ export async function mcpInitialize(s: Pick<McpServerEntry, 'url' | 'headers'>):
         jsonrpc: '2.0',
         id: 1,
         method: 'initialize',
-        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'Haru AI', version: '4.2.0' } },
+        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'Haru AI', version: '4.3.0' } },
       }),
     }, 20000);
     if (!res.ok) return { ok: false, message: `HTTP ${res.status} — เซิร์ฟเวอร์ตอบกลับผิดพลาด` };

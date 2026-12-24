@@ -481,8 +481,8 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
     const sysBase =
       (conv.systemPrompt.trim() ? conv.systemPrompt.trim() + '\n\n' : '') +
       (st.memories.length ? 'สิ่งที่ผู้ใช้ต้องการให้จำไว้:\n' + st.memories.map((m) => '- ' + m.text).join('\n') + '\n\n' : '') +
-      (def ? def.systemPrompt : 'You are a helpful agent with tools (function calling). Use tools when they help.') +
-      ' Answer in the user language (Thai if the user writes Thai).';
+      (def ? def.systemPrompt : 'You are a helpful hands-on agent with tools (function calling). Use tools whenever they help.') +
+      ' Answer in the user language (Thai if the user writes Thai) with neat, well-structured Markdown: short headings, bullet lists, and fenced code blocks. Be proactive and hands-on: inspect with your tools, verify every result, then finish with a clear summary of exactly what you did. Never claim you cannot do something that your tools can do.';
 
     // ----- ไม่มีคีย์ Gemini → ใช้โหมดสั่งเครื่องมือแบบข้อความกับผู้ให้บริการปัจจุบัน (ทุกเจ้าใช้ MCP/ปลั๊กอินได้) -----
     if (!gkey) {
@@ -499,7 +499,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
           { role: 'user', content: text },
         ];
         let answer = '';
-        for (let step = 0; step < Math.min(cfg.maxSteps || 4, 6); step++) {
+        for (let step = 0; step < Math.min(cfg.maxSteps || 6, 12); step++) {
           let acc = '';
           await chatStream(
             { provider, key: selectedKey ? getKeyValue(selectedKey.id) : '', baseUrl: selectedKey?.baseUrl, model: conv.model.trim() || provider.models[0] || 'openai', messages: msgs as never, gen: conv.params },
@@ -910,36 +910,55 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
           <div className="sheet-overlay" onClick={() => setAgentSheetOpen(false)} />
           <motion.div initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="sheet-panel max-w-md mx-auto">
             <div className="sheet-grab" />
-            <div className="font-bold text-base mb-3 px-1">{t('โหมดการคุย', 'Chat mode')}</div>
-            <div className="grid grid-cols-3 gap-2 mb-4">
+            <div className="font-bold text-base mb-1 px-1">{t('เลือกผู้ช่วย — แตะเดียวจบ', 'Pick an assistant — one tap')}</div>
+            <p className="text-[11px] mb-3 px-1" style={{ color: 'var(--text2)' }}>
+              {t('แตะชื่อเดียวเปิดโหมดเอเจนต์ให้เลย พร้อมรันอัตโนมัติ ไม่ต้องตั้งค่าอะไรเพิ่ม', 'One tap turns the agent on with auto-run — nothing else to configure')}
+            </p>
+            <div className="space-y-1.5 mb-3 max-h-72 overflow-y-auto">
+              {[HARU_MAIN, ...agentDefs].map((a) => {
+                const active = conv.agentMode && (conv.agentDefId ?? '') === a.id;
+                return (
+                  <button
+                    key={a.id || 'haru-main'}
+                    onClick={() => { updateConversation(conv.id, { agentMode: true, agentDefId: a.id || undefined, agentSpeed: conv.agentSpeed ?? 'auto' }); setAgentSheetOpen(false); hapticOk(); }}
+                    className="w-full glass rounded-2xl p-3 flex items-center gap-3 text-left hover:border-[var(--acc1)] transition"
+                    style={active ? { borderColor: 'var(--acc1)' } : undefined}
+                  >
+                    <img src={a.avatar} alt="" className="w-10 h-10 rounded-xl object-cover shrink-0" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold truncate">{a.name}</span>
+                      <span className="block text-[10px] truncate" style={{ color: 'var(--text2)' }}>{a.description}</span>
+                    </span>
+                    {active && <Check size={15} style={{ color: 'var(--acc1)' }} className="shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+            {conv.agentMode && (
+              <div className="mb-2.5">
+                <ToggleRow
+                  icon={<Zap size={14} />}
+                  label={t('รันอัตโนมัติ — ไม่ต้องถาม', 'Auto-run — no asking')}
+                  desc={t('เปิดไว้ = ทำงานให้ยาว ๆ รวดเดียว / ปิด = ถามก่อนใช้เครื่องมือ', 'On = works straight through / Off = asks before each tool')}
+                  checked={agentSpeed === 'auto'}
+                  onChange={(v) => updateConversation(conv.id, { agentSpeed: v ? 'auto' : 'ask' })}
+                />
+              </div>
+            )}
+            <div className="flex gap-2">
               <button
                 onClick={() => { updateConversation(conv.id, { agentMode: false }); setAgentSheetOpen(false); }}
-                className={`rounded-xl py-3 text-xs font-medium transition ${!conv.agentMode && !compareOn ? 'btn-grad' : 'glass hover:border-[var(--acc1)]'}`}
+                className={`flex-1 rounded-xl py-2.5 text-xs font-medium transition ${!conv.agentMode ? 'btn-grad' : 'glass hover:border-[var(--acc1)]'}`}
               >
-                {t('แชทปกติ', 'Chat')}
-              </button>
-              <button
-                onClick={() => { setAgentPickerOpen(true); setAgentSheetOpen(false); }}
-                className={`rounded-xl py-3 text-xs font-medium transition ${conv.agentMode ? 'btn-grad' : 'glass hover:border-[var(--acc1)]'}`}
-              >
-                {t('เอเจนต์', 'Agent')}
+                {t('แชทปกติ', 'Plain chat')}
               </button>
               <button
                 onClick={() => { setCompareOn(!compareOn); updateConversation(conv.id, { agentMode: false }); setAgentSheetOpen(false); }}
-                className={`rounded-xl py-3 text-xs font-medium transition ${compareOn ? 'btn-grad' : 'glass hover:border-[var(--acc1)]'}`}
+                className={`flex-1 rounded-xl py-2.5 text-xs font-medium transition ${compareOn ? 'btn-grad' : 'glass hover:border-[var(--acc1)]'}`}
               >
-                {t('เทียบ 2 โมเดล', 'Compare')}
+                {t('เทียบ 2 โมเดล', 'Compare 2')}
               </button>
             </div>
-            {conv.agentMode && (
-              <ToggleRow
-                icon={<Zap size={14} />}
-                label={t('รันอัตโนมัติ (เดิมเรียก Turbo)', 'Auto-run (formerly Turbo)')}
-                desc={t('เปิด = เอเจนต์รันเครื่องมือเองไม่ถาม / ปิด = ถามก่อนทุกครั้ง', 'On = agent runs tools without asking / Off = asks every time')}
-                checked={agentSpeed === 'auto'}
-                onChange={(v) => updateConversation(conv.id, { agentSpeed: v ? 'auto' : 'ask' })}
-              />
-            )}
           </motion.div>
         </>
       )}
@@ -1065,7 +1084,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
               return (
                 <button
                   key={a.id || 'haru-main'}
-                  onClick={() => { updateConversation(conv.id, { agentMode: true, agentDefId: a.id || undefined }); setAgentPickerOpen(false); hapticOk(); }}
+                  onClick={() => { updateConversation(conv.id, { agentMode: true, agentDefId: a.id || undefined, agentSpeed: conv.agentSpeed ?? 'auto' }); setAgentPickerOpen(false); hapticOk(); }}
                   className="glass rounded-2xl p-3.5 text-left transition lift flex flex-col gap-2"
                   style={active ? { borderColor: 'var(--acc1)' } : undefined}
                 >
@@ -1221,13 +1240,22 @@ const MessageBubble = memo(function MessageBubble({ m, busy, isLast, retryText, 
               )}
             </>
           )}
-          <button
-            onClick={() => onRemember(m.content)}
-            className="block ml-auto mt-1 opacity-0 group-hover:opacity-70 hover:!opacity-100 transition"
-            title={t('ให้ฮารุจำข้อความนี้', 'Let Haru remember this')}
-          >
-            <Brain size={12} />
-          </button>
+          <div className="flex items-center gap-3 ml-auto mt-1.5 opacity-60">
+            <button
+              onClick={() => { copyText(m.content); hapticOk(); toast(t('คัดลอกข้อความแล้ว — ไปวางที่แชทอื่นได้เลย', 'Copied — paste it anywhere')); }}
+              className="hover:opacity-100 transition"
+              title={t('คัดลอกข้อความนี้', 'Copy this message')}
+            >
+              <Copy size={13} />
+            </button>
+            <button
+              onClick={() => onRemember(m.content)}
+              className="hover:opacity-100 transition"
+              title={t('ให้ฮารุจำข้อความนี้', 'Let Haru remember this')}
+            >
+              <Brain size={12} />
+            </button>
+          </div>
         </div>
       </motion.div>
     );
@@ -1297,6 +1325,11 @@ const MessageBubble = memo(function MessageBubble({ m, busy, isLast, retryText, 
               ))}
             </div>
           </div>
+        )}
+        {!m.error && isLast && !busy && m.agentTrace && m.content && (
+          <Btn small variant="soft" onClick={() => onRetry(t('ทำต่อจากตรงเดิมให้เสร็จสมบูรณ์ อย่าเพิ่งสรุปถ้างานยังไม่ครบ', 'Continue from where you left off and finish the task completely'))} className="mt-2">
+            <Sparkles size={12} /> {t('ทำต่อให้เสร็จ', 'Continue')}
+          </Btn>
         )}
         {!m.error && m.content && (
           <div className="flex items-center gap-2.5 mt-2 opacity-60 flex-wrap">
