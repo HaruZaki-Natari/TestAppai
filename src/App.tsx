@@ -47,17 +47,22 @@ function UpdateNotifier() {
   return null;
 }
 
-const NAV: { id: PageId; icon: typeof LayoutDashboard; th: string; en: string }[] = [
-  { id: 'chat', icon: MessagesSquare, th: 'แชท AI', en: 'AI Chat' },
-  { id: 'team', icon: UsersRound, th: 'ทีม AI', en: 'AI Team' },
-  { id: 'dashboard', icon: LayoutDashboard, th: 'ภาพรวม', en: 'Overview' },
-  { id: 'keys', icon: KeyRound, th: 'API Keys', en: 'API Keys' },
-  { id: 'agents', icon: Bot, th: 'เอเจนต์', en: 'Agents' },
-  { id: 'imagestudio', icon: ImageIcon, th: 'สตูดิโอภาพ', en: 'Image Studio' },
-  { id: 'githubstudio', icon: Github, th: 'GitHub Studio', en: 'GitHub Studio' },
-  { id: 'plugins', icon: Blocks, th: 'ปลั๊กอิน', en: 'Plugins' },
-  { id: 'mcp', icon: Network, th: 'MCP', en: 'MCP' },
-  { id: 'settings', icon: SettingsIcon, th: 'ตั้งค่า', en: 'Settings' },
+const NAV: { id: PageId; icon: typeof LayoutDashboard; th: string; en: string; group: number }[] = [
+  { id: 'chat', icon: MessagesSquare, th: 'แชท AI', en: 'AI Chat', group: 0 },
+  { id: 'team', icon: UsersRound, th: 'ทีม AI', en: 'AI Team', group: 0 },
+  { id: 'dashboard', icon: LayoutDashboard, th: 'ภาพรวม', en: 'Overview', group: 0 },
+  { id: 'agents', icon: Bot, th: 'เอเจนต์', en: 'Agents', group: 1 },
+  { id: 'imagestudio', icon: ImageIcon, th: 'สตูดิโอภาพ', en: 'Image Studio', group: 1 },
+  { id: 'githubstudio', icon: Github, th: 'GitHub Studio', en: 'GitHub Studio', group: 1 },
+  { id: 'keys', icon: KeyRound, th: 'API Keys', en: 'API Keys', group: 2 },
+  { id: 'plugins', icon: Blocks, th: 'ปลั๊กอิน', en: 'Plugins', group: 2 },
+  { id: 'mcp', icon: Network, th: 'MCP', en: 'MCP', group: 2 },
+  { id: 'settings', icon: SettingsIcon, th: 'ตั้งค่า', en: 'Settings', group: 2 },
+];
+const NAV_GROUPS: { th: string; en: string }[] = [
+  { th: 'แชท & ผู้ช่วย', en: 'Chat & assistants' },
+  { th: 'สร้างสรรค์ & เอเจนต์', en: 'Create & agents' },
+  { th: 'เชื่อมต่อ & ตั้งค่า', en: 'Connections & settings' },
 ];
 
 // ===== รายการบทสนทนาในลิ้นชัก: ค้นหา + กดค้าง/3 จุด (เปลี่ยนชื่อ/ปักหมุด/เลือกหลาย/ส่งออก/ลบ) =====
@@ -416,7 +421,7 @@ export default function App() {
                       <img src="./img/app-icon.png" alt="" className="w-9 h-9 rounded-[30%]" />
                       <div className="min-w-0 flex-1">
                         <div className="font-bold grad-text leading-tight">Haru AI</div>
-                        <div className="text-[10px]" style={{ color: 'var(--text2)' }}>v5.6.0 · {t('ผู้ช่วย AI ส่วนตัว', 'Personal AI')}</div>
+                        <div className="text-[10px]" style={{ color: 'var(--text2)' }}>v6.0.0 · {t('ผู้ช่วย AI ส่วนตัว', 'Personal AI')}</div>
                       </div>
                       <button onClick={() => setDrawerOpen(false)} className="p-2 rounded-xl hover:bg-white/5 transition"><X size={16} /></button>
                     </div>
@@ -435,27 +440,32 @@ export default function App() {
                     <div className="flex-1 min-h-0 overflow-y-auto">
                       <RecentsSection go={go} />
 
-                      {/* เมนูทั้งหมด */}
-                      <div className="px-2">
-                        <div className="px-3 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text2)' }}>
-                          {t('ทุกอย่างในแอป', 'Everything')}
-                        </div>
-                        <div className="space-y-0.5">
-                          {NAV.map((n) => {
-                            const active = page === n.id;
-                            return (
-                              <button
-                                key={n.id}
-                                onClick={() => go(n.id)}
-                                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition ${active ? 'btn-grad font-semibold' : 'hover:bg-white/5'}`}
-                                style={active ? undefined : { color: 'var(--text2)' }}
-                              >
-                                <n.icon size={16} className="shrink-0" />
-                                {t(n.th, n.en)}
-                              </button>
-                            );
-                          })}
-                        </div>
+                      {/* เมนูทั้งหมด — จัดกลุ่มเป็นระเบียบ พร้อมหัวข้อแต่ละหมวด */}
+                      <div className="px-2 pb-2">
+                        {NAV_GROUPS.map((g, gi) => (
+                          <div key={gi}>
+                            <div className="px-3 pt-2.5 pb-1.5 section-title">
+                              {t(g.th, g.en)}
+                            </div>
+                            <div className="space-y-0.5">
+                              {NAV.filter((n) => n.group === gi).map((n) => {
+                                const active = page === n.id;
+                                return (
+                                  <button
+                                    key={n.id}
+                                    onClick={() => go(n.id)}
+                                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition press ${active ? 'btn-grad font-semibold' : 'hover:bg-white/5'}`}
+                                    style={active ? undefined : { color: 'var(--text2)' }}
+                                  >
+                                    <n.icon size={16} className="shrink-0" />
+                                    <span className="flex-1 text-left">{t(n.th, n.en)}</span>
+                                    {active && <span className="w-1.5 h-1.5 rounded-full bg-white/90 shrink-0" />}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     </div>
 

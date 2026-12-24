@@ -179,7 +179,10 @@ export async function runOpenAIAgentLoop(opts: OpenAIAgentOptions): Promise<Open
         const ok = await opts.approve(name, argsJson);
         if (!ok) result = 'ผู้ใช้ไม่อนุญาตให้ใช้เครื่องมือนี้ — ทำอย่างอื่นแทนหรืออธิบายให้ผู้ใช้ฟัง';
       }
-      if (!result) result = await executeToolByName(name, args, opts.ctx);
+      if (!result) {
+        emit({ kind: 'status', text: `กำลังรัน ${name}...` });
+        result = await executeToolByName(name, args, opts.ctx);
+      }
       result = (result ?? '').slice(0, 1400); // กระชับลง = โมเดลอ่านเร็วขึ้นในรอบถัดไป (ใจความครบ ฉลาดเท่าเดิม)
       emit({ kind: 'tool_result', text: result.slice(0, 220), toolName: name });
       return { role: 'tool', tool_call_id: call.id, content: result };
