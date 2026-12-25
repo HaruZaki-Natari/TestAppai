@@ -236,6 +236,23 @@ export default function SettingsPage() {
         </button>
       </Card>
 
+      {/* ===== เครื่องมือที่อนุญาตเสมอ (เอเจนต์) ===== */}
+      <Card className="p-5 space-y-2.5">
+        <div className="font-semibold text-sm flex items-center gap-2"><ShieldCheck size={15} style={{ color: 'var(--acc2)' }} /> {t('เครื่องมือที่อนุญาตเสมอ (เอเจนต์)', 'Always-allowed agent tools')}</div>
+        <p className="text-[11px]" style={{ color: 'var(--text2)' }}>{t('เครื่องมือเหล่านี้ทำงานทันทีโดยไม่ถามอีก — แตะที่ชื่อเพื่อถอนสิทธิ์', 'These tools run instantly without asking — tap a name to revoke')}</p>
+        {(settings.alwaysAllowTools ?? []).length === 0 ? (
+          <div className="text-xs glass rounded-xl px-3 py-2.5" style={{ color: 'var(--text2)' }}>{t('ยังไม่มี — เวลาเอเจนต์เด้งถามอนุญาต กดปุ่ม "อนุญาตเสมอ" ได้เลย', 'None yet — tap "Always allow" in the agent approval dialog')}</div>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {(settings.alwaysAllowTools ?? []).map((n) => (
+              <button key={n} onClick={() => setSettings({ alwaysAllowTools: (settings.alwaysAllowTools ?? []).filter((x) => x !== n) })} className="press text-[11px] font-mono px-2.5 py-1.5 rounded-lg flex items-center gap-1.5" style={{ background: 'color-mix(in srgb, var(--ok) 12%, transparent)', color: 'var(--ok)', border: '1px solid var(--border)' }}>
+                {n} <X size={11} />
+              </button>
+            ))}
+          </div>
+        )}
+      </Card>
+
       {/* ความปลอดภัย */}
       <Card className="p-5 space-y-3">
         <div className="font-semibold text-sm flex items-center gap-2"><Lock size={14} style={{ color: 'var(--acc2)' }} /> {t('ความปลอดภัย', 'Security')}</div>
@@ -404,7 +421,7 @@ export default function SettingsPage() {
       <Card className="p-4 space-y-3">
         <div className="font-semibold text-sm flex items-center gap-2"><CloudDownload size={15} style={{ color: 'var(--acc1)' }} /> {t('อัปเดตแอป', 'App update')}</div>
         <div className="text-xs" style={{ color: 'var(--text2)' }}>
-          Haru AI v6.0.0 · {t('ติดตั้งเมื่อ', 'Installed')} {new Date(installedAt).toLocaleDateString()}
+          Haru AI v6.0.2 · {t('ติดตั้งเมื่อ', 'Installed')} {new Date(installedAt).toLocaleDateString()}
         </div>
         <Btn small variant="soft" disabled={checkingUpdate} onClick={async () => {
           setCheckingUpdate(true);
@@ -443,7 +460,7 @@ export default function SettingsPage() {
       <Card className="p-5 space-y-2">
         <div className="font-semibold text-sm flex items-center gap-2"><Info size={14} style={{ color: 'var(--acc2)' }} /> {t('เกี่ยวกับแอป', 'About')}</div>
         <div className="text-xs space-y-1" style={{ color: 'var(--text2)' }}>
-          <p><b className="grad-text">Haru AI</b> v6.0.0 — {t('ผู้ช่วย AI ส่วนตัวสุดน่ารัก — คลังคีย์ + เอเจนต์ + ปลั๊กอิน + MCP + แชท AI ในที่เดียว', 'Your adorable personal AI — key vault + agents + plugins + MCP + chat in one app')}</p>
+          <p><b className="grad-text">Haru AI</b> v6.0.2 — {t('ผู้ช่วย AI ส่วนตัวสุดน่ารัก — คลังคีย์ + เอเจนต์ + ปลั๊กอิน + MCP + แชท AI ในที่เดียว', 'Your adorable personal AI — key vault + agents + plugins + MCP + chat in one app')}</p>
           <p>{t('สร้างด้วย React + TypeScript + Capacitor · เข้ารหัส AES-GCM 256 · ข้อมูลเก็บในเครื่องคุณ 100%', 'Built with React + TypeScript + Capacitor · AES-GCM 256 encryption · 100% local-first')}</p>
           <a href="https://github.com/HaruZaki-Natari/TestAppai" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-[var(--acc2)] transition">
             <Github size={13} /> github.com/HaruZaki-Natari/TestAppai
