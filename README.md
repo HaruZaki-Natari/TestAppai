@@ -2,7 +2,7 @@
 
 <img src="assets/splash.png" alt="Haru AI banner" width="100%" />
 
-# 🐰 Haru AI v6.0.1
+# 🐰 Haru AI v6.0.2
 
 **ผู้ช่วย AI ส่วนตัวครบวงจรบนมือถือ — แชท AI · ทีม AI หลายโมเดลคุยกันเอง · เอเจนต์ · คลังคีย์ · ปลั๊กอิน · MCP · สตูดิโอภาพ · GitHub Studio**
 *All-in-one personal AI assistant for Android — AI chat · multi-model AI teams · agents · key vault · plugins · MCP · image studio · GitHub studio*
@@ -24,6 +24,7 @@
 - **หลายบทสนทนาไม่จำกัด** — จัดการได้ครบในลิ้นชัก: **กดค้างหรือปุ่ม 3 จุด** → เปลี่ยนชื่อ / ปักหมุดไว้บนสุด / เลือกหลายอันแล้วลบรวด / ส่งออกเป็นไฟล์ Markdown / ลบ (มีระบบยืนยันกันพลาด) พร้อม**ช่องค้นหาบทสนทนา** (ค้นจากชื่อและเนื้อหา) และแสดงวันที่/จำนวนข้อความใต้ชื่อ
 - **เลือกโมเดลง่าย ๆ** — ปุ่ม **Model ▾** ข้างล่างช่องพิมพ์ รวมทุกคีย์ที่ใส่ไว้ทั้งหมด + โหมดฟรีไม่ใช้คีย์ (Pollinations) พร้อมปุ่มดึงรายชื่อโมเดลอัตโนมัติและแคชไว้ในเครื่อง
 - **เมนูแนบไฟล์แบบ bottom sheet** — ถ่ายรูปจากกล้อง / รูปภาพ (ย่อรูปใหญ่อัตโนมัติก่อนส่ง ประหยัดเน็ต) / เอกสาร-ไฟล์ข้อความ (txt, md, โค้ด, PDF สำหรับ Gemini) / ไฟล์อะไรก็ได้
+- **แก้สิทธิ์ Token GitHub ได้จากในแชทเลย** — เมื่อเครื่องมือ GitHub โดน 403 เพราะ token อ่านได้อย่างเดียว จะมีแบนเนอร์สีส้มเด่นเหนือช่องพิมพ์ "แตะแก้สิทธิ์เดี๋ยวนี้" — กดแล้วเด้งเครื่องมือตรวจสิทธิ์/สร้าง Token สิทธิ์ครบ/เชื่อมต่อแบบเด้งหน้าอนุญาต (ชุดเดียวกับหน้าปลั๊กอิน) ให้เสร็จใน 30 วินาทีโดยไม่ต้องออกจากแชท แล้วพิมพ์ "ไว้แล้ว" ฮารุทำงานต่อทันที
 - **ปุ่ม "อนุญาตเสมอ" ในหน้าต่างขอใช้เครื่องมือ** — เลิกนั่งกด Approve ทีละไฟล์! กดครั้งเดียวเครื่องมือนั้น (เช่น github_write_file) จะทำงานเองตลอดไม่ต้องถามอีก จำถาวรข้ามการเปิดแอป และมีการ์ด "เครื่องมือที่อนุญาตเสมอ" ในหน้าตั้งค่าไว้ดู/ถอนสิทธิ์ได้ทุกเมื่อ
 - **โฉมใหม่ทั้งแอป v6.0 — สวยพรีเมียม เป็นระเบียบ เร็ว และเสถียรขึ้น** — ปรับสีและพื้นผิวทั้งระบบให้เข้มพรีเมียมขึ้น (การ์ดมีมิติ แสงนุ่ม สีสดขึ้น), เมนู 3 ขีดจัดกลุ่มใหม่เป็น 3 หมวดพร้อมหัวข้อ (แชท & ผู้ช่วย / สร้างสรรค์ & เอเจนต์ / เชื่อมต่อ & ตั้งค่า) พร้อมจุดบอกหน้าปัจจุบัน, หน้าภาพรวมเป็น Haru AI v6.0 พร้อมปุ่มลัดครบมือ, รายการแชทเรนเดอร์เฉพาะที่มองเห็น (content-visibility) แชทยาวหลายร้อยข้อความเลื่อนลื่นขึ้นชัดเจน, และทั้งแอปมี ErrorBoundary — ถ้าอะไรพังจะมีหน้ากู้คืนน้องฮารุพร้อมปุ่มกด ไม่มีจอขาวอีกต่อไป ข้อมูลไม่หาย
 - **แถบ "ฮารุกำลังทำอะไร" สด ๆ กดดูได้ทุกขั้น (ไม่โล่งอีกแล้ว)** — ระหว่างรอคำตอบจะมีแถบกิจกรรมพร้อมไฟกระพริบ + สถานะปัจจุบันแบบเรียลไทม์ (กำลังคิด/กำลังรันเครื่องมือไหน/เขียนไฟล์อะไร) + ตัวจับวินาทีเดินจริง + ความคิดของโมเดลที่ไหลสด ๆ และปุ่ม "ดูทั้งหมด" กางดูทุกขั้นตอนละเอียดได้ — พอเสร็จแล้วพับเป็นปุ่ม "ดูสิ่งที่ฮารุทำมา (N ขั้น)" กดเปิดย้อนดูได้ทุกเมื่อ
@@ -133,6 +134,7 @@
 - **Long messages/code auto-collapse into a "Text" chip** — tap to expand, keeping chats fast and lag-free
 - **tok/s speed readout** on every answer, cute "Haru is thinking..." dots, retry button when the network drops mid-answer, automatic trimming of old context in long chats
 - **Full run settings**: system instructions, temperature, top-p, max tokens, stop sequences, structured JSON output, thinking level, **Google Search grounding with clickable sources**, safety presets, auto text-to-speech
+- **Fix GitHub token access right inside the chat** — when GitHub tools hit 403 from a read-only token, a prominent amber banner appears above the composer: tap it and the full token toolkit (check access / create full-write token / OAuth approval screen) opens in-place — fixed in 30 seconds without leaving the chat, then just type "done" and Haru continues
 - **"Always allow" button in the tool approval dialog** — no more tapping Approve for every single file: one tap and that tool (e.g. github_write_file) runs without asking from then on, remembered across app launches, with an "Always-allowed agent tools" card in Settings to review and revoke anytime
 - **All-new v6.0 look — premium, organized, faster, stabler** — deeper premium palette and refined surfaces across the app, the drawer menu regrouped into 3 titled sections with a clear active indicator, a refreshed Haru AI v6.0 overview with quick actions, chat lists that only render visible messages (content-visibility) for smooth scrolling through hundreds of messages, and a full-app ErrorBoundary — any crash shows a friendly Haru recovery screen with buttons instead of a white screen, and your data stays safe
 - **Live "what Haru is doing" bar — expandable to every step** — while waiting you now see a pulsing activity bar with the current action in real time (thinking / running which tool / writing which file), a live seconds counter, streaming model thoughts, and a "Details" button to expand the full step-by-step trace — after finishing it collapses into a "What Haru did (N steps)" button you can reopen anytime

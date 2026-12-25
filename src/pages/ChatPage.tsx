@@ -10,7 +10,7 @@ import {
   AlertCircle, BookmarkPlus, BookOpen, Bot, Brain, Camera, Check, ChevronDown, ChevronLeft, ChevronUp, CircleStop, Columns2, Copy,
   Crown, Download, ExternalLink, Eye, FileJson, FileText, FolderOpen, GitBranch, Globe, Hash, Image as ImageIcon,
   Info, Layers, MessageSquarePlus, MessageSquareText, Mic, Moon, Paperclip, Pencil, Plug, RefreshCw, Search, Settings2,
-  CheckCheck, Share2, SlidersHorizontal, Sparkles, Sun, Sunset, Trash2, Type, Volume2, VolumeX, Wrench, X, Zap,
+  CheckCheck, KeyRound, Share2, SlidersHorizontal, Sparkles, Sun, Sunset, Trash2, Type, Volume2, VolumeX, Wrench, X, Zap,
 } from 'lucide-react';
 import { Highlight, themes } from 'prism-react-renderer';
 import type { AgentTraceLine, ChatMessage, CompareSide, GenParams, ProviderDef } from '../types';
@@ -20,6 +20,7 @@ import { useT } from '../i18n';
 import { KEYLESS_PROVIDER } from '../providers';
 import { chatStream, fetchKeylessModels, ghBranches, ghRepos, pollinationsImageUrl, testProviderKey, type Grounding } from '../api';
 import CreateRepoModal from '../components/CreateRepoModal';
+import GitHubConnect from '../components/GitHubConnect';
 import { runGeminiAgentLoop, type AgentEvent } from '../agent/geminiAgent';
 import { runOpenAIAgentLoop } from '../agent/openaiAgent';
 import { AGENT_TOOLS, executeToolByName, type AgentCtx } from '../agent/tools';
@@ -108,6 +109,7 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
   const anyFileRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [approveReq, setApproveReq] = useState<{ tool: string; args: string } | null>(null);
+  const [ghFixOpen, setGhFixOpen] = useState(false); // modal แก้สิทธิ์ token GitHub จากในแชท
   const approveResolve = useRef<((v: boolean) => void) | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -862,6 +864,11 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
   }, []);
 
   // นับ token ทั้งแชท (ค่าจริงจาก API ถ้ามี นอกนั้นประมาณจากความยาว) แบบ AI Studio
+  // แชทนี้เคยเจอ 403 เพราะ token อ่านได้อย่างเดียว → โชว์แบนเนอร์แก้สิทธิ์เหนือช่องพิมพ์
+  const has403TokenIssue = useMemo(
+    () => (conv?.messages ?? []).some((m) => m.agentTrace?.some((l) => l.kind === 'tool_result' && l.text.includes('token ไม่มีสิทธิ์ทำสิ่งนี้'))),
+    [conv?.messages],
+  );
   const tokenTotal = useMemo(() => {
     let n = 0;
     for (const m of conv?.messages ?? []) n += m.tokens ?? Math.ceil((m.content?.length ?? 0) / 4);
@@ -1140,6 +1147,11 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
 
       {/* ===== พื้นที่พิมพ์ ===== */}
       <div className="space-y-2">
+        {has403TokenIssue && (
+          <button onClick={() => setGhFixOpen(true)} className="w-full rounded-xl px-3 py-2.5 text-xs font-semibold flex items-center justify-center gap-2 press" style={{ background: 'color-mix(in srgb, var(--warn) 16%, transparent)', color: 'var(--warn)', border: '1px solid color-mix(in srgb, var(--warn) 35%, transparent)' }}>
+            <KeyRound size={14} /> {t('เครื่องมือ GitHub โดน 403 เพราะ token อ่านได้อย่างเดียว — แตะแก้สิทธิ์เดี๋ยวนี้ (30 วินาที)', 'GitHub tools hit 403 (read-only token) — tap to fix now (30 sec)')}
+          </button>
+        )}
         {editTarget && (
           <div className="flex items-center gap-2 text-[11px] glass rounded-xl px-3 py-2" style={{ color: 'var(--warn)' }}>
             <Pencil size={12} className="shrink-0" />
@@ -1765,6 +1777,23 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
             </p>
           </div>
         )}
+      </Modal>
+      {/* ===== Modal: แก้สิทธิ์ token GitHub ได้จากในแชทเลย ===== */}
+      <Modal open={ghFixOpen} onClose={() => setGhFixOpen(false)} title={t('แก้สิทธิ์ Token GitHub', 'Fix GitHub token access')}>
+        <div className="space-y-3">
+          <p className="text-xs leading-relaxed" style={{ color: 'var(--text2)' }}>
+            {t('token ที่ใช้อยู่ตอนนี้ "อ่านได้อย่างเดียว" งานเขียนไฟล์/release เลยโดน 403 ทุกครั้ง — เลือกวิธีใดก็ได้ด้านล่าง เสร็จแล้วกลับมาพิมพ์ "ไว้แล้ว" ในแชท ฮารุทำงานต่อให้ทันที', 'Your current token is read-only so every write hits 403 — pick either option below, then type "done" in chat and Haru continues right away')}
+          </p>
+          <GitHubConnect
+            token={pluginInstances.find((i) => i.defId === 'github')?.config.token ?? ''}
+            onToken={(tk) => {
+              const inst = pluginInstances.find((i) => i.defId === 'github');
+              if (inst) useVault.getState().updatePluginInstance(inst.id, { config: { ...inst.config, token: tk } });
+              toast(t('บันทึก token สิทธิ์เขียนครบแล้ว! กลับไปพิมพ์ "ไว้แล้ว" ให้ฮารุทำงานต่อได้เลย', 'Full-write token saved! Type "done" in chat for Haru to continue'), 'success');
+              setGhFixOpen(false);
+            }}
+          />
+        </div>
       </Modal>
     </div>
   );
