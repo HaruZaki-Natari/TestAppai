@@ -10,7 +10,7 @@ import {
   AlertCircle, BookmarkPlus, BookOpen, Bot, Brain, Camera, Check, ChevronDown, ChevronLeft, ChevronUp, CircleStop, Columns2, Copy,
   Crown, Download, ExternalLink, Eye, FileJson, FileText, FolderOpen, GitBranch, Globe, Hash, Image as ImageIcon,
   Info, Layers, MessageSquarePlus, MessageSquareText, Mic, Moon, Paperclip, Pencil, Plug, RefreshCw, Search, Settings2,
-  Share2, SlidersHorizontal, Sparkles, Sun, Sunset, Trash2, Type, Volume2, VolumeX, Wrench, X, Zap,
+  CheckCheck, Share2, SlidersHorizontal, Sparkles, Sun, Sunset, Trash2, Type, Volume2, VolumeX, Wrench, X, Zap,
 } from 'lucide-react';
 import { Highlight, themes } from 'prism-react-renderer';
 import type { AgentTraceLine, ChatMessage, CompareSide, GenParams, ProviderDef } from '../types';
@@ -233,6 +233,8 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
 
   // ---------- Approve/Reject สำหรับ tool อันตราย ----------
   const askApprove = (toolName: string, argsJson: string) => {
+    // ผู้ใช้เคยกด "อนุญาตเสมอ" ไว้ → ผ่านทันทีไม่ต้องถาม
+    if ((useVault.getState().settings.alwaysAllowTools ?? []).includes(toolName)) return Promise.resolve(true);
     if (toolName === 'mcp_call_tool') {
       try {
         const a = JSON.parse(argsJson) as { server?: string; tool?: string };
@@ -1748,9 +1750,19 @@ export default function ChatPage({ go }: { go: (p: PageId) => void }) {
             </p>
             <pre className="glass rounded-xl p-3 text-[11px] font-mono whitespace-pre-wrap break-all max-h-48 overflow-auto">{approveReq.args}</pre>
             <div className="flex gap-2">
-              <Btn variant="ghost" onClick={() => answerApprove(false)} className="flex-1">{t('Reject — ไม่อนุญาต', 'Reject')}</Btn>
-              <Btn onClick={() => answerApprove(true)} className="flex-1">{t('Approve — อนุญาต', 'Approve')}</Btn>
+              <Btn variant="ghost" onClick={() => answerApprove(false)} className="flex-1">{t('Reject', 'Reject')}</Btn>
+              <Btn variant="soft" onClick={() => {
+                const stNow = useVault.getState();
+                const cur = stNow.settings.alwaysAllowTools ?? [];
+                if (!cur.includes(approveReq.tool)) stNow.setSettings({ alwaysAllowTools: [...cur, approveReq.tool] });
+                toast(t(`อนุญาต ${approveReq.tool} เสมอแล้ว — ถอนสิทธิ์ได้ในหน้าตั้งค่า`, `${approveReq.tool} always allowed — revoke in Settings`), 'success');
+                answerApprove(true);
+              }} className="flex-1"><CheckCheck size={14} /> {t('อนุญาตเสมอ', 'Always allow')}</Btn>
+              <Btn onClick={() => answerApprove(true)} className="flex-1">{t('อนุญาต', 'Allow')}</Btn>
             </div>
+            <p className="text-[10px] text-center" style={{ color: 'var(--text2)' }}>
+              {t('"อนุญาตเสมอ" = เครื่องมือนี้ทำงานเองตลอด ไม่ต้องมานั่งกดทุกครั้ง (ถอนสิทธิ์ได้ในตั้งค่า)', '"Always allow" = this tool runs without asking from now on (revoke in Settings)')}
+            </p>
           </div>
         )}
       </Modal>

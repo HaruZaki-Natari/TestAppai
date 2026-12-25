@@ -125,6 +125,7 @@ export interface Settings {
   lastBackupAt: number; // สำรองข้อมูลล่าสุดเมื่อไหร่
   autoBackupAt: number; // สำรองอัตโนมัติในเครื่องล่าสุดเมื่อไหร่
   autoFallbackOnLimit: boolean; // อนุญาตสลับโมเดลสำรองอัตโนมัติเมื่อติด limit (ค่าเริ่มต้น: ปิด)
+  alwaysAllowTools: string[]; // เครื่องมือที่ผู้ใช้กด "อนุญาตเสมอ" — ทำงานทันทีไม่ต้องถามอีก
   quickPrompts: string[]; // คลังคำสั่งลัดที่ใช้บ่อย
 }
 
